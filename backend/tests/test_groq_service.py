@@ -321,7 +321,7 @@ def test_a_flowchart_asks_only_for_labels_and_boxes(monkeypatch, _key):
     assert '"confidence"' not in prompt
     # The budget fits inside a free account's enforced per-minute output ceiling.
     assert call["max_tokens"] == groq_service.DEFAULT_FLOWCHART_MAX_TOKENS
-    assert call["max_tokens"] <= 1024
+    assert call["max_tokens"] < 1000
 
 
 def test_other_families_keep_the_full_prompt_and_the_larger_budget(monkeypatch, _key):
@@ -365,14 +365,40 @@ def test_a_spent_per_minute_window_reports_when_to_try_again(monkeypatch, _key):
     assert "org_01abc23" not in str(excinfo.value)
 
 
-def test_a_request_too_large_for_the_output_ceiling_is_not_reported_as_a_moment_to_wait_for(
+def test_a_request_too_large_for_the_output_ceiling_is_retried_with_a_smaller_one(
     monkeypatch, _key
 ):
     """Groq's other 429: the request's expected output exceeds the whole budget.
 
-    Waiting never fixes this one, so it must not be reported as a rate limit that
-    clears by itself.
+    Waiting never fixes this one, but asking for fewer tokens does — the account
+    refused a 1024-token flowchart answer against a 1000-token ceiling, which lost
+    every label in the drawing. The retry is what keeps the text.
     """
+    monkeypatch.setenv("GROQ_VISION_MODEL", "qwen/qwen3.8-27b")
+    detail = (
+        "Request too large for model `qwen/qwen3.8-27b` in organization org_01abc23 on output tokens "
+        "per minute (OTPM): Limit 1000, Requested 1224. The request's expected output tokens exceed "
+        "the enforced limit; reduce max_tokens (or the request's expected output) and try again."
+    )
+    client = _use(
+        monkeypatch,
+        _FakeClient(
+            ["qwen/qwen3.8-27b"],
+            [
+                _provider_error(RateLimitError, 429, detail),
+                _completion('{"nodes": [{"id": "n1", "label": "Start", "bbox": [0, 0, 40, 20]}], "edges": []}'),
+            ],
+        ),
+    )
+    payload = recognize_with_groq(_png(), "image/png", "flowchart")
+    assert payload["nodes"][0]["label"] == "Start"
+    assert len(client.chat.calls) == 2
+    first, second = client.chat.calls
+    assert second["max_tokens"] < first["max_tokens"]
+
+
+def test_a_request_that_is_still_too_large_at_the_smallest_budget_is_reported(monkeypatch, _key):
+    """Halving has a floor: when no budget fits, the failure is reported as before."""
     monkeypatch.setenv("GROQ_VISION_MODEL", "qwen/qwen3.8-27b")
     detail = (
         "Request too large for model `qwen/qwen3.8-27b` in organization org_01abc23 on output tokens "
@@ -389,7 +415,8 @@ def test_a_request_too_large_for_the_output_ceiling_is_not_reported_as_a_moment_
     assert "cannot help" in str(excinfo.value)
     assert "reduce max_tokens" in str(excinfo.value)
     assert "org_01abc23" not in str(excinfo.value)
-    assert len(client.chat.calls) == 1  # retrying the same request is pointless
+    # 768 → 384 → 192 → 96 → 64, then there is nothing left to give up.
+    assert [call["max_tokens"] for call in client.chat.calls] == [768, 384, 192, 96, 64]
 
 
 def test_a_truncated_answer_keeps_the_labels_it_did_read(monkeypatch, _key):

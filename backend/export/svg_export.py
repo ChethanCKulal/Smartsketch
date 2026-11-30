@@ -141,12 +141,25 @@ def _node_svg(node, ox, oy):
 
     common = f'fill="{fill}" stroke="{stroke}" stroke-width="{border_w}"'
     shape = f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="6" {common}/>'
-    if node_type in ("ellipse", "usecase", "attribute", "terminator"):
+    if node_type in ("ellipse", "usecase", "attribute", "terminator", "dfdProcess"):
+        # A DFD business process is a circle, like every other oval here.
         shape = f'<ellipse cx="{x + w / 2:.1f}" cy="{y + h / 2:.1f}" rx="{w / 2:.1f}" ry="{h / 2:.1f}" {common}/>'
     elif node_type in ("diamond", "decision", "relationship"):
         pts = f"{x + w / 2:.1f},{y:.1f} {x + w:.1f},{y + h / 2:.1f} {x + w / 2:.1f},{y + h:.1f} {x:.1f},{y + h / 2:.1f}"
         shape = f'<polygon points="{pts}" {common}/>'
-    elif node_type in ("roundedRectangle", "process", "dfdProcess"):
+    elif node_type == "dataFlow":
+        # DFD data flow: the directional arrow the canvas draws.
+        pts = (
+            f"{x:.1f},{y + h * 0.36:.1f} {x + w * 0.54:.1f},{y + h * 0.36:.1f} "
+            f"{x + w * 0.54:.1f},{y + h * 0.14:.1f} {x + w:.1f},{y + h / 2:.1f} "
+            f"{x + w * 0.54:.1f},{y + h * 0.86:.1f} {x + w * 0.54:.1f},{y + h * 0.64:.1f} "
+            f"{x:.1f},{y + h * 0.64:.1f}"
+        )
+        shape = f'<polygon points="{pts}" {common}/>'
+    elif node_type == "actor":
+        # UML actor: a stick figure, drawn by its own branch below.
+        shape = ""
+    elif node_type in ("roundedRectangle", "process"):
         shape = f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="18" {common}/>'
 
     label = node.get("label") or ""
@@ -166,10 +179,42 @@ def _node_svg(node, ox, oy):
             f'font-size="{font_size}" font-weight="700" text-anchor="middle" '
             f'font-family="{font}">{_esc(label)}</text>'
         )
-    elif node_type in ("class", "interface"):
+    elif node_type == "actor":
+        # UML actor: stick figure, name underneath — never a plain box.
+        cx = x + w / 2
+        head_r = max(4.0, min(w, h) * 0.11)
+        top = y + h * 0.03
+        body_top = top + head_r * 2
+        body_bottom = y + h * 0.66
+        arm_y = body_top + (body_bottom - body_top) * 0.3
+        stroke_attr = f'fill="none" stroke="{stroke}" stroke-width="{border_w}"'
+        parts.append(
+            f'<circle cx="{cx:.1f}" cy="{top + head_r:.1f}" r="{head_r:.1f}" {stroke_attr}/>'
+        )
+        parts.append(
+            f'<line x1="{cx:.1f}" y1="{body_top:.1f}" x2="{cx:.1f}" y2="{body_bottom:.1f}" {stroke_attr}/>'
+        )
+        parts.append(
+            f'<line x1="{cx - w * 0.16:.1f}" y1="{arm_y:.1f}" x2="{cx + w * 0.16:.1f}" y2="{arm_y:.1f}" {stroke_attr}/>'
+        )
+        parts.append(
+            f'<line x1="{cx:.1f}" y1="{body_bottom:.1f}" x2="{cx - w * 0.14:.1f}" y2="{y + h * 0.86:.1f}" {stroke_attr}/>'
+        )
+        parts.append(
+            f'<line x1="{cx:.1f}" y1="{body_bottom:.1f}" x2="{cx + w * 0.14:.1f}" y2="{y + h * 0.86:.1f}" {stroke_attr}/>'
+        )
+        parts.append(
+            f'<text x="{cx:.1f}" y="{y + h - 4:.1f}" fill="{color}" font-size="{font_size}" '
+            f'text-anchor="middle" font-family="{font}">{_esc(label)}</text>'
+        )
+    elif node_type in ("class", "abstractClass", "interface"):
         # UML class: name | attributes | methods. All three compartments are
         # always drawn, even when one of them is empty.
-        prefix = "\u00ABinterface\u00BB " if node_type == "interface" else ""
+        prefix = ""
+        if node_type == "interface":
+            prefix = "\u00ABinterface\u00BB "
+        elif node_type == "abstractClass":
+            prefix = "\u00ABabstract\u00BB "
         name_h = font_size + 12
         body_h = max(1.0, h - name_h)
         line1_y = y + name_h

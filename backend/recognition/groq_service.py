@@ -114,7 +114,11 @@ REQUEST_TIMEOUT = float(os.getenv("GROQ_TIMEOUT_SECONDS", "90"))
 # that is refused before it is ever run. Overridable for accounts with more room:
 # a dense drawing needs a bigger budget to be transcribed in full.
 DEFAULT_MAX_TOKENS = 8192
-DEFAULT_FLOWCHART_MAX_TOKENS = 1024
+# The flowchart answer has to fit inside the account's per-minute output ceiling
+# with room to spare: a request is refused outright when its expected output is
+# at or above the whole allowance, and 1024 was already refused by the live
+# account ("Limit 1000, Requested 1024"), which lost every label in the drawing.
+DEFAULT_FLOWCHART_MAX_TOKENS = 768
 MIN_MAX_TOKENS = 64
 # How long a model listing / capability verdict is trusted before re-checking.
 MODEL_CACHE_TTL = float(os.getenv("GROQ_MODEL_CACHE_TTL", "600"))
@@ -380,41 +384,57 @@ def recognize_with_groq(image_bytes, mime_type="image/png", diagram_type="auto")
 
     last_detail = ""
     for model in candidates:
-        try:
-            completion = client.chat.completions.create(
-                model=model,
-                temperature=0.1,
-                max_tokens=budget,
-                response_format={"type": "json_object"},
-                messages=[
-                    {
-                        "role": "user",
-                        "content": [
-                            {"type": "text", "text": prompt},
-                            {"type": "image_url", "image_url": {"url": data_url}},
-                        ],
-                    }
-                ],
-            )
-        except Exception as exc:
-            error, try_next = classify_error(exc, model)
-            if try_next:
-                last_detail = str(error)
-                logger.warning("Groq model '%s' unusable, trying next: %s", model, error)
-                continue
-            raise error
+        attempt_budget = budget
+        while True:
+            try:
+                completion = client.chat.completions.create(
+                    model=model,
+                    temperature=0.1,
+                    max_tokens=attempt_budget,
+                    response_format={"type": "json_object"},
+                    messages=[
+                        {
+                            "role": "user",
+                            "content": [
+                                {"type": "text", "text": prompt},
+                                {"type": "image_url", "image_url": {"url": data_url}},
+                            ],
+                        }
+                    ],
+                )
+            except Exception as exc:
+                error, try_next = classify_error(exc, model)
+                smaller = _smaller_budget(attempt_budget)
+                if getattr(error, "code", None) == "output_too_large" and smaller:
+                    # The per-minute window cannot hold this answer as sized (a
+                    # request that expects the whole allowance is refused before
+                    # it runs). Asking for less is the only cure — failing here
+                    # would cost every label in the drawing.
+                    logger.warning(
+                        "Groq refused a %d-token answer, retrying with %d: %s",
+                        attempt_budget,
+                        smaller,
+                        error,
+                    )
+                    attempt_budget = smaller
+                    continue
+                if try_next:
+                    last_detail = str(error)
+                    logger.warning("Groq model '%s' unusable, trying next: %s", model, error)
+                    break
+                raise error
 
-        payload = _parse_completion(completion)
-        mark_model_usable(model, True)
-        note = _truncation_note(completion, budget)
-        if note:
-            # The labels it did emit are real readings, so they are kept and the
-            # shortfall is reported; throwing the whole answer away would cost the
-            # user text that was read correctly.
-            payload["text_note"] = note
-            logger.warning("Groq stopped at its output limit: %s", note)
-        logger.info("Groq vision model '%s' recognized a %s diagram", model, diagram_type)
-        return _adapt_payload(payload)
+            payload = _parse_completion(completion)
+            mark_model_usable(model, True)
+            note = _truncation_note(completion, attempt_budget)
+            if note:
+                # The labels it did emit are real readings, so they are kept and the
+                # shortfall is reported; throwing the whole answer away would cost the
+                # user text that was read correctly.
+                payload["text_note"] = note
+                logger.warning("Groq stopped at its output limit: %s", note)
+            logger.info("Groq vision model '%s' recognized a %s diagram", model, diagram_type)
+            return _adapt_payload(payload)
 
     raise GroqRecognitionError(
         "No usable Groq vision model answered. Last provider message: "
@@ -422,6 +442,12 @@ def recognize_with_groq(image_bytes, mime_type="image/png", diagram_type="auto")
         "api_failure",
         502,
     )
+
+
+def _smaller_budget(budget):
+    """The next budget to try after a request was refused as too large, or None."""
+    smaller = max(MIN_MAX_TOKENS, int(budget) // 2)
+    return smaller if smaller < budget else None
 
 
 def _truncation_note(completion, budget):

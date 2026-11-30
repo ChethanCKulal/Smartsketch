@@ -1,5 +1,5 @@
 import os
-from flask import Flask
+from flask import Flask, jsonify
 from flask_cors import CORS
 from dotenv import load_dotenv
 
@@ -19,6 +19,13 @@ def create_app():
     app.register_blueprint(recognize_bp, url_prefix="/api")
     app.register_blueprint(chat_bp, url_prefix="/api")
     app.register_blueprint(export_bp, url_prefix="/api")
+
+    @app.errorhandler(413)
+    def too_large(_error):
+        # Without this the client gets a dropped connection instead of a reason.
+        limit = app.config["MAX_CONTENT_LENGTH"] // (1024 * 1024)
+        return jsonify({"error": f"Image exceeds the {limit} MB upload limit."}), 413
+
     return app
 
 

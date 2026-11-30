@@ -75,3 +75,35 @@ def test_svg_escapes_user_text():
 def test_empty_diagram_renders_blank_canvas():
     svg = diagram_to_svg({"nodes": [], "edges": []})
     assert svg.startswith("<svg") and svg.endswith("</svg>")
+
+
+def _single(node_type, label="Thing", **extra):
+    return {
+        "nodes": [
+            {
+                "id": "n1",
+                "type": node_type,
+                "label": label,
+                "position": {"x": 0, "y": 0},
+                "size": {"width": 120, "height": 90},
+                "style": {},
+                **extra,
+            }
+        ],
+        "edges": [],
+    }
+
+
+def test_notation_shapes_are_drawn_not_boxed():
+    # A DFD process is a circle, not a rounded box.
+    assert "<ellipse" in diagram_to_svg(_single("dfdProcess", "Order"))
+    # The abstract class carries its stereotype and its three compartments.
+    abstract = diagram_to_svg(_single("abstractClass", "Base"))
+    assert "\u00ABabstract\u00BB Base" in abstract
+    assert abstract.count("<line") >= 2
+    # An actor is a stick figure, never a plain rectangle.
+    actor = diagram_to_svg(_single("actor", "Teacher"))
+    assert "<circle" in actor and actor.count("<line") == 4
+    assert "Teacher" in actor
+    # A data flow is a directional arrow.
+    assert "<polygon" in diagram_to_svg(_single("dataFlow", "Payment"))
