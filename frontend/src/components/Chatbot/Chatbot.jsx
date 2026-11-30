@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { parseChatCommand } from "./parser";
+import { chatbotGreeting, parseChatCommand } from "./parser";
 import { ACTIONS } from "../../canvas/commands/types";
 import { enforceFamily } from "../../schema/canonical";
 import { useDiagramStore } from "../../state/diagramStore";
@@ -15,7 +15,9 @@ export default function Chatbot() {
   const diagram = useDiagramStore((s) => s.diagram);
 
   const run = (raw) => {
-    const parsed = parseChatCommand(raw);
+    // The active diagram owns the vocabulary: its shapes answer first, and the
+    // general shapes only when the notation has nothing to offer.
+    const parsed = parseChatCommand(raw, diagram.diagram_type);
     pushChat({ role: "user", text: raw });
     if (!parsed.ok) {
       pushChat({ role: "bot", text: parsed.error });
@@ -74,9 +76,7 @@ export default function Chatbot() {
     <div style={{ display: "flex", flexDirection: "column", minHeight: 0, flex: 1 }}>
       <div className="chat-log">
         {log.length === 0 ? (
-          <div className="chat-bubble bot">
-            Rule-based assistant. Try: Add Student entity, Connect Student to Course, Move Student left.
-          </div>
+          <div className="chat-bubble bot">{chatbotGreeting(diagram.diagram_type)}</div>
         ) : (
           log.map((m, i) => (
             <div key={i} className={`chat-bubble ${m.role}`}>

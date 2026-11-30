@@ -2,7 +2,7 @@
 
 AI-assisted software engineering diagram editor. Upload a photograph of a flowchart, UML class diagram, ER diagram, or DFD. Gemini and Groq recognize the drawing independently; a reconciliation engine merges them into canonical JSON; React Flow renders an editable diagram. A flowchart you select explicitly is read instead by the project's own trained YOLO11n detector, with Groq supplying the labels and relationships. Manual edits and the rule-based chatbot share one command layer and undo history.
 
-##Environment setup
+# Environment setup
 .\.venv312\Scripts\Activate.ps1    
 
 ## Run locally
@@ -44,9 +44,7 @@ cd backend
 python -m pytest tests/ -q
 
 cd ../frontend
-npm run check           # anchors, shape geometry, document model + XML import
-npm run check:anchors   # edge anchor planning only
-npm run check:document  # pages, dirty state, save/reopen, draw.io conversion
+npm run check:anchors   # edge anchor planning
 ```
 
 158 tests cover the chatbot parser, reconciliation engine, normalizer/schema, layout, family vocabulary enforcement, UML compartments, ER entity rendering, SVG export, the GroqCloud adapter (model resolution/substitution, image adaptation, error mapping for auth, quota, rate limit, timeout, invalid JSON, and retired models — all with a fake client, no network), and the REST routes (including failure paths with missing keys, invalid images, and a stubbed Groq source carrying a diagram through reconciliation).
@@ -104,32 +102,9 @@ Chatbot / mouse / properties panel
 - **Command layer** (`frontend/src/canvas/commands/`) is the only way canvas state changes — from mouse drags, the properties panel, or chatbot text alike — so undo/redo works uniformly.
 - **Chatbot** (`frontend/src/components/Chatbot/parser.js`, mirrored in `backend/chatbot/`) is purely rule-based: regex + keyword matching, no LLM.
 
-## Pages and documents
-
-A document is an ordered list of pages, each with its own diagram (nodes, connectors, groups, styles, positions) and its own undo/redo stack. The page strip under the canvas switches pages, adds one, and — through its ⋮ menu — renames, duplicates, reorders, and deletes. Double-click a tab to rename it, and a document always keeps at least one page.
-
-`Save` / `Open` write the whole document as version 2 JSON:
-
-```json
-{ "version": 2, "name": "Untitled Document", "activePageId": "page_…",
-  "pages": [{ "id": "page_…", "name": "Page 1", "diagram": { "version": 1, "diagram_type": "flowchart", "nodes": [], "edges": [], "groups": [], "meta": {} } }] }
-```
-
-Version 1 single-diagram files still open as a one-page document, and the per-page `diagram` keeps the original canonical shape, so existing export and recognition payloads are unchanged. **Export → PNG / SVG** renders the current page; **Export → JSON** saves every page.
-
-Unsaved changes are detected by comparing the serialized document with the last saved one, so undoing back to the saved state makes the document clean again and selecting, zooming or switching pages never does. New asks Save / Don't Save / Cancel only when the document is dirty; Save creates the new document only after the download succeeded, and the same dirty state drives the single `beforeunload` warning.
-
-## Pasting draw.io XML
-
-Copy diagram XML from draw.io / diagrams.net and paste it onto the canvas (not into a text field). Supported inputs are an `<mxfile>` document — with several pages, and with compressed pages inflated through the browser's `DecompressionStream` — a bare `<mxGraphModel>`, and an `<mxGraphModel>` nested in a wrapper. A confirmation dialog states what was recognised, lets you pick the target diagram family, and for multi-page files asks whether to add every page as new pages or import one page into the current one.
-
-Shapes map onto the active family's existing vocabulary (`rhombus` → decision/diamond, `cylinder3` → database, `note` → sticky note, …), keeping text, geometry, fill, border, width, dashes, font size/weight, label colour, connector routing, arrowheads and edge labels. The XML is read with `DOMParser` only: no scripts run, nothing is fetched, rich-text labels are reduced to text, ids are made unique, and connectors whose endpoints did not import are dropped with a warning. An import into the current page is a single undo step; malformed or unsupported XML leaves the open diagram untouched.
-
-Not converted: draw.io images/icons, swimlane lane structure (the lane container becomes a plain box), custom stencils, waypoint-level edge geometry, and page-level canvas settings such as grid size.
-
 ## Export
 
-Use **Export** for PNG, SVG, or JSON of the live canvas (not the original photo). SVG is rendered server-side from the canonical JSON by `backend/export/svg_export.py` (`POST /api/export/svg`), with an html-to-image fallback when the backend is offline. **Save** writes the whole document; **Open** loads it back.
+Use **Export** for PNG, SVG, or JSON of the live canvas (not the original photo). SVG is rendered server-side from the canonical JSON by `backend/export/svg_export.py` (`POST /api/export/svg`), with an html-to-image fallback when the backend is offline. **Save** writes the canonical JSON document; **Open** loads it back.
 
 ## Notation rules
 

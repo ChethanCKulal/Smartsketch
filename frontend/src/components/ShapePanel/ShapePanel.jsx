@@ -4,6 +4,12 @@ import { FAMILY_NODE_TYPES, GENERAL_NODE_TYPES } from "../../schema/canonical";
 import ShapePreview from "../../canvas/ShapePreview";
 import { useDiagramStore } from "../../state/diagramStore";
 
+/** The active notation first, then the general shapes every family shares. */
+function groupRank(group, diagramType) {
+  if (group.family === diagramType) return 0;
+  return group.family ? 1 : 2;
+}
+
 const FAMILY_TITLES = {
   flowchart: "Flowchart",
   er: "ER",
@@ -36,7 +42,8 @@ export default function ShapePanel() {
           );
         }),
       }))
-      .filter((group) => group.items.length);
+      .filter((group) => group.items.length)
+      .sort((a, b) => groupRank(a, diagramType) - groupRank(b, diagramType));
   }, [allowed, diagramType, needle]);
 
   const toggle = (category) =>

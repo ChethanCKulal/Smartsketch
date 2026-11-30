@@ -34,8 +34,8 @@ import { ACTIONS } from "../src/canvas/commands/types.js";
 import { useDiagramStore } from "../src/state/diagramStore.js";
 
 let passed = 0;
-function check(name, fn) {
-  fn();
+async function check(name, fn) {
+  await fn();
   passed += 1;
   console.log(`  ok  ${name}`);
 }
@@ -52,7 +52,7 @@ const node = (id, label, extra = {}) => ({
 
 /* ------------------------------------------------------------- document --- */
 
-check("a new document has one clean page", () => {
+await check("a new document has one clean page", () => {
   const document = createDocument("er");
   assert.equal(document.version, DOCUMENT_VERSION);
   assert.equal(document.pages.length, 1);
@@ -62,7 +62,7 @@ check("a new document has one clean page", () => {
   assert.equal(document.activePageId, document.pages[0].id);
 });
 
-check("pages keep independent diagrams", () => {
+await check("pages keep independent diagrams", () => {
   const document = createDocument("flowchart");
   const first = document.pages[0];
   first.diagram.nodes.push(node("n1", "Start"));
@@ -75,7 +75,7 @@ check("pages keep independent diagrams", () => {
   assert.equal(multi.pages[1].diagram.nodes[0].label, "Other");
 });
 
-check("duplicating a page remaps every id, including edge endpoints", () => {
+await check("duplicating a page remaps every id, including edge endpoints", () => {
   const page = {
     id: "page_1",
     name: "Page 1",
@@ -104,7 +104,7 @@ check("duplicating a page remaps every id, including edge endpoints", () => {
   assert.equal(movedChild.parentId, movedGroup.id, "child group link must follow the copy");
 });
 
-check("a saved document reopens identically", () => {
+await check("a saved document reopens identically", () => {
   const storeState = store();
   storeState.newDocument("uml");
   const page = store().document.pages[0].id;
@@ -129,7 +129,7 @@ check("a saved document reopens identically", () => {
   assert.equal(documentSnapshot(reopened.document), documentSnapshot(before));
 });
 
-check("legacy single-page files still open", () => {
+await check("legacy single-page files still open", () => {
   const legacy = {
     diagram_type: "er",
     nodes: [node("e1", "Customer"), node("e2", "Order")],
@@ -146,7 +146,7 @@ check("legacy single-page files still open", () => {
   assert.equal(parsed.document.name, "Old diagram");
 });
 
-check("opening a file repairs what it can and reports the rest", () => {
+await check("opening a file repairs what it can and reports the rest", () => {
   const parsed = parseDocument({
     version: DOCUMENT_VERSION,
     pages: [
@@ -169,14 +169,14 @@ check("opening a file repairs what it can and reports the rest", () => {
   assert.ok(parsed.warnings.length >= 2);
 });
 
-check("files with nothing in them are rejected", () => {
+await check("files with nothing in them are rejected", () => {
   assert.equal(parseDocument(null).ok, false);
   assert.equal(parseDocument({ hello: "world" }).ok, false);
 });
 
 /* --------------------------------------------------------------- store ---- */
 
-check("a new document starts clean and edits make it dirty", () => {
+await check("a new document starts clean and edits make it dirty", () => {
   store().newDocument("flowchart");
   assert.equal(store().isDirty(), false);
   assert.equal(store().document.pages.length, 1);
@@ -196,7 +196,7 @@ check("a new document starts clean and edits make it dirty", () => {
   assert.equal(store().isDirty(), true);
 });
 
-check("selecting, zooming and switching pages is not an edit", () => {
+await check("selecting, zooming and switching pages is not an edit", () => {
   store().newDocument("flowchart");
   const first = store().document.pages[0].id;
   store().dispatch({ action: ACTIONS.ADD_NODE, payload: { type: "process", label: "Step" } });
@@ -213,7 +213,7 @@ check("selecting, zooming and switching pages is not an edit", () => {
   assert.equal(documentSnapshot(store().document), snapshot);
 });
 
-check("pages never share content or undo history", () => {
+await check("pages never share content or undo history", () => {
   store().newDocument("flowchart");
   const firstPage = store().document.pages[0].id;
 
@@ -245,7 +245,7 @@ check("pages never share content or undo history", () => {
   assert.equal(store().document.pages[0].diagram.nodes.length, 0);
 });
 
-check("the last page cannot be deleted, and deleting the active page moves on", () => {
+await check("the last page cannot be deleted, and deleting the active page moves on", () => {
   store().newDocument("flowchart");
   const only = store().document.pages[0].id;
   store().dispatch({ action: ACTIONS.ADD_NODE, payload: { type: "process", label: "Keep me" } });
@@ -264,7 +264,7 @@ check("the last page cannot be deleted, and deleting the active page moves on", 
   assert.equal(store().pageHistories[second], undefined, "its history goes with it");
 });
 
-check("page names are unique and survive saving", () => {
+await check("page names are unique and survive saving", () => {
   store().newDocument("flowchart");
   const first = store().document.pages[0].id;
   assert.equal(store().renamePage(first, "  ER Diagram "), true);
@@ -295,7 +295,93 @@ check("page names are unique and survive saving", () => {
   assert.deepEqual(reopened.document.pages.map((p) => p.name), ["ER Diagram", "Page 2"]);
 });
 
-check("a failed save never discards the document", () => {
+// The Save button passes its click event straight in; a non-function writer
+// must still reach the file download rather than throwing "write is not a function".
+await await check("saving from a click handler still writes the file", async () => {
+  store().newDocument("flowchart");
+  store().dispatch({ action: ACTIONS.ADD_NODE, payload: { type: "process", label: "Clicked" } });
+
+  // Stand in for the browser's download plumbing.
+  const saved = { anchor: null, urls: 0 };
+  const realDocument = globalThis.document;
+  const realCreate = URL.createObjectURL;
+  const realRevoke = URL.revokeObjectURL;
+  globalThis.document = {
+    createElement: () => (saved.anchor = { click() {}, remove() {} }),
+    body: { appendChild() {} },
+  };
+  URL.createObjectURL = () => { saved.urls += 1; return "blob:test"; };
+  URL.revokeObjectURL = () => {};
+  try {
+    // React hands the click event to onClick, so the store sees an object.
+    assert.equal(await store().saveDocument({ type: "click", preventDefault() {} }), true);
+  } finally {
+    globalThis.document = realDocument;
+    URL.createObjectURL = realCreate;
+    URL.revokeObjectURL = realRevoke;
+  }
+  assert.equal(saved.urls, 1, "the click event is not mistaken for a writer");
+  assert.equal(saved.anchor.download, "Untitled Document.json");
+  assert.equal(store().isDirty(), false, "a real write marks the document clean");
+});
+
+await check("saving asks where to put the file when the browser can", async () => {
+  store().newDocument("flowchart");
+  store().dispatch({ action: ACTIONS.ADD_NODE, payload: { type: "process", label: "Named" } });
+
+  const asked = [];
+  const written = [];
+  const realWindow = globalThis.window;
+  globalThis.window = {
+    showSaveFilePicker: async (options) => {
+      asked.push(options);
+      return {
+        createWritable: async () => ({
+          write: async (text) => {
+            written.push(text);
+          },
+          close: async () => {},
+        }),
+      };
+    },
+  };
+  try {
+    assert.equal(await store().saveDocument(), true);
+  } finally {
+    if (realWindow === undefined) delete globalThis.window;
+    else globalThis.window = realWindow;
+  }
+
+  assert.equal(asked.length, 1, "the save-as dialog is opened");
+  assert.match(asked[0].suggestedName, /\.json$/);
+  const saved = JSON.parse(written[0]);
+  assert.equal(saved.format, "sketchcanvas.document");
+  assert.equal(saved.pages[0].diagram.nodes[0].label, "Named");
+  assert.equal(store().isDirty(), false, "the written file marks the document clean");
+});
+
+await check("cancelling the save dialog keeps the document dirty", async () => {
+  store().newDocument("flowchart");
+  store().dispatch({ action: ACTIONS.ADD_NODE, payload: { type: "process", label: "Keep me" } });
+
+  const realWindow = globalThis.window;
+  globalThis.window = {
+    showSaveFilePicker: async () => {
+      throw Object.assign(new Error("The user aborted a request."), { name: "AbortError" });
+    },
+  };
+  try {
+    assert.equal(await store().saveDocument(), false, "a cancel is not a save");
+  } finally {
+    if (realWindow === undefined) delete globalThis.window;
+    else globalThis.window = realWindow;
+  }
+  assert.equal(store().isDirty(), true, "cancelling never marks the document clean");
+  assert.equal(store().diagram.nodes.length, 1, "the work is still on the canvas");
+  assert.match(store().status, /cancel/i);
+});
+
+await check("a failed save never discards the document", () => {
   store().newDocument("flowchart");
   store().dispatch({ action: ACTIONS.ADD_NODE, payload: { type: "process", label: "Precious" } });
   const before = documentSnapshot(store().document);
@@ -311,7 +397,7 @@ check("a failed save never discards the document", () => {
   assert.ok(store().status.includes("disk full"), "the reason is reported");
 });
 
-check("moving, duplicating and importing pages keep order", () => {
+await check("moving, duplicating and importing pages keep order", () => {
   store().newDocument("flowchart");
   store().addPage();
   store().addPage();
@@ -332,7 +418,7 @@ check("moving, duplicating and importing pages keep order", () => {
 
 /* ------------------------------------------------------------------ xml --- */
 
-check("only supported diagram XML is intercepted", () => {
+await check("only supported diagram XML is intercepted", () => {
   assert.equal(isSupportedDiagramXml('<mxfile host="app"><diagram name="Page 1"/></mxfile>'), true);
   assert.equal(isSupportedDiagramXml('<?xml version="1.0"?>\n<mxGraphModel><root/></mxGraphModel>'), true);
   assert.equal(isSupportedDiagramXml('  <bpmn:definitions xmlns:bpmn="x"/>'), false);
@@ -342,7 +428,7 @@ check("only supported diagram XML is intercepted", () => {
   assert.equal(isSupportedDiagramXml(null), false);
 });
 
-check("mxGraph styles are read, not interpreted", () => {
+await check("mxGraph styles are read, not interpreted", () => {
   const style = parseStyleString("ellipse;fillColor=#DAE8FC;strokeColor=#6c8ebf;rounded=1;");
   assert.equal(style.ellipse, "1");
   assert.equal(style.fillColor, "#DAE8FC");
@@ -389,7 +475,7 @@ check("mxGraph styles are read, not interpreted", () => {
   assert.equal(dark.style.color, "#ffcc00");
 });
 
-check("rich labels lose their markup and scripts", () => {
+await check("rich labels lose their markup and scripts", () => {
   assert.equal(stripRichText("<b>Check</b> <i>order</i>"), "Check order");
   assert.equal(stripRichText("Line one<br>Line two"), "Line one\nLine two");
   assert.equal(stripRichText("<script>alert(1)</script>Safe"), "Safe");
@@ -399,7 +485,7 @@ check("rich labels lose their markup and scripts", () => {
   assert.equal(stripRichText(null), "");
 });
 
-check("cells convert to family-legal nodes and valid edges", () => {
+await check("cells convert to family-legal nodes and valid edges", () => {
   const cells = [
     { id: "0", value: "", style: "", parent: "", vertex: false, edge: false, visible: true, geometry: null },
     {
@@ -501,7 +587,7 @@ check("cells convert to family-legal nodes and valid edges", () => {
   assert.equal(edge.style.borderWidth, 2);
 });
 
-check("conversion is family-aware and reports what it could not map", () => {
+await check("conversion is family-aware and reports what it could not map", () => {
   const cells = [
     {
       id: "1",
@@ -543,7 +629,7 @@ check("conversion is family-aware and reports what it could not map", () => {
   assert.ok(er.warnings.some((w) => w.includes("unsupported style")));
 });
 
-check("nested shapes are placed absolutely and ids stay unique", () => {
+await check("nested shapes are placed absolutely and ids stay unique", () => {
   const cells = [
     {
       id: "group",

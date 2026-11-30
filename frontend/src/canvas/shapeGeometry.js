@@ -72,6 +72,26 @@ export const SHAPE_ART = {
 
   // UML
   package: { body: "M0 12 H32 V0 H64 V12 H100 V100 H0 Z" },
+
+  /**
+   * UML actor: a stick figure. The head, spine, arms and legs are strokes, so
+   * they are listed as details — a filled "body" would block them out.
+   */
+  actor: {
+    // A stick figure must not stretch with the box, or the head becomes an
+    // oval: this art keeps its proportions and sits at the top of the node.
+    uniform: true,
+    detail: [
+      "M39 14 A11 11 0 1 0 61 14 A11 11 0 1 0 39 14",
+      "M50 25 V48",
+      "M34 32 H66",
+      "M50 48 L38 66",
+      "M50 48 L62 66",
+    ],
+  },
+
+  // DFD data flow: a directional arrow, as the notation draws it.
+  dataFlow: { body: "M0 36 H54 V14 L100 50 L54 86 V64 H0 Z" },
 };
 
 export function hasShapeArt(type) {
@@ -81,7 +101,9 @@ export function hasShapeArt(type) {
 /** Shapes drawn with a plain CSS box keep their corner radius here. */
 export function boxRadius(type) {
   if (type === "ellipse" || type === "usecase" || type === "attribute" || type === "terminator") return "50%";
-  if (type === "roundedRectangle" || type === "process" || type === "dfdProcess") return 18;
+  // A DFD business process is a circle (Yourdon/DeMarco), not a rounded box.
+  if (type === "dfdProcess") return "50%";
+  if (type === "roundedRectangle" || type === "process") return 18;
   if (type === "package") return 4;
   if (type === "predefinedProcess") return 2;
   return 4;

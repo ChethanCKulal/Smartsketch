@@ -8,18 +8,18 @@ import Chatbot from "./components/Chatbot/Chatbot";
 import UploadModal from "./components/Upload/UploadModal";
 import PageBar from "./components/PageBar/PageBar";
 import NewDocumentDialog from "./components/Dialogs/NewDocumentDialog";
-import ImportDialog from "./components/Import/ImportDialog";
+import CodeImportDialog from "./components/Import/CodeImportDialog";
 import { useDiagramStore } from "./state/diagramStore";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { useClipboardPaste } from "./hooks/useClipboardPaste";
 import { documentSnapshot } from "./schema/document";
-import { buildImportedDiagram } from "./import/drawioXml";
 import { healthCheck } from "./services/api";
 
 export default function App() {
   const [rightTab, setRightTab] = useState("properties");
   const [uploadOpen, setUploadOpen] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
+  const [codeOpen, setCodeOpen] = useState(false);
   const diagram = useDiagramStore((s) => s.diagram);
   const doc = useDiagramStore((s) => s.document);
   const savedSnapshot = useDiagramStore((s) => s.savedSnapshot);
@@ -35,7 +35,8 @@ export default function App() {
   const setStatus = useDiagramStore((s) => s.setStatus);
 
   useKeyboardShortcuts();
-  const { request: importRequest, close: closeImport } = useClipboardPaste();
+  // Pasting diagram XML renders it straight onto the canvas (see the hook).
+  useClipboardPaste();
 
   // Dirtiness is a snapshot comparison, not a flag: undo back to the saved state
   // makes the document clean again, and selection/zoom never touch it.
@@ -70,59 +71,45 @@ export default function App() {
     newDocument(diagram.diagram_type);
   };
 
-  const handleImport = ({ mode, pageIndex: chosenIndex, diagramType }) => {
-    const pages = importRequest?.pages || [];
+  const handleCodeImport = (parsed, { asNewPage } = {}) => {
+    const pages = parsed?.pages || [];
     if (!pages.length) return;
 
-    if (mode === "all") {
-      const entries = pages.map((page, index) => {
-        const built = buildImportedDiagram(page, diagramType);
-        return { name: page.name || `Page ${index + 1}`, ...built };
-      });
-      const shapes = entries.reduce((sum, entry) => sum + entry.stats.shapes, 0);
-      const connectors = entries.reduce((sum, entry) => sum + entry.stats.connectors, 0);
-      const warnings = entries.reduce((sum, entry) => sum + entry.warnings.length, 0);
-      if (!shapes && !connectors) {
-        setStatus("Nothing importable in that XML — the current diagram was left untouched.", "error");
-        closeImport();
-        return;
-      }
-      importPages(entries.map(({ name, diagram: page }) => ({ name, diagram: page })), diagramType);
+    const warnings = parsed.warnings?.length || 0;
+    const counts = `${parsed.stats.shapes} shape${parsed.stats.shapes === 1 ? "" : "s"}, ${
+      parsed.stats.connectors
+    } connector${parsed.stats.connectors === 1 ? "" : "s"}`;
+    const source =
+      parsed.format === "plantuml"
+        ? "PlantUML"
+        : parsed.format === "erxml"
+          ? "the ER schema"
+          : "diagram XML";
+    const suffix = warnings ? ` — ${warnings} warning${warnings === 1 ? "" : "s"}` : "";
+
+    if (pages.length > 1 || asNewPage) {
+      importPages(pages.map((page) => ({ name: page.name, diagram: page.diagram })));
       setStatus(
-        `Imported ${entries.length} page${entries.length === 1 ? "" : "s"}: ${shapes} shape${
-          shapes === 1 ? "" : "s"
-        }, ${connectors} connector${connectors === 1 ? "" : "s"}${
-          warnings ? ` — ${warnings} warning${warnings === 1 ? "" : "s"}` : ""
-        }.`,
-        warnings ? "warn" : "ok",
+        `Imported ${pages.length} page${pages.length === 1 ? "" : "s"} from ${source}: ${counts}${suffix}.`,
+        warnings ? "warn" : "ok"
       );
     } else {
-      const page = pages[chosenIndex] || pages[0];
-      const built = buildImportedDiagram(page, diagramType);
-      if (!built.diagram.nodes.length && !built.diagram.edges.length) {
-        setStatus("Nothing importable in that page — the current diagram was left untouched.", "error");
-        closeImport();
-        return;
-      }
-      loadDiagram(built.diagram);
-      setStatus(
-        `Imported ${built.stats.shapes} shape${built.stats.shapes === 1 ? "" : "s"} and ${
-          built.stats.connectors
-        } connector${built.stats.connectors === 1 ? "" : "s"}${
-          built.warnings.length ? ` — ${built.warnings.length} warning${built.warnings.length === 1 ? "" : "s"}` : ""
-        }.`,
-        built.warnings.length ? "warn" : "ok",
-      );
+      loadDiagram(pages[0].diagram);
+      setStatus(`Imported ${counts} from ${source}${suffix}.`, warnings ? "warn" : "ok");
     }
 
-    closeImport();
     // The new content lands after React commits; fit once it is on the canvas.
     window.setTimeout(() => window.__scFit?.({ padding: 0.2 }), 120);
   };
 
   return (
     <div className="app-shell">
-      <Toolbar onUpload={() => setUploadOpen(true)} onOpenFile={(data) => loadDocument(data)} onNew={handleNew} />
+      <Toolbar
+        onUpload={() => setUploadOpen(true)}
+        onOpenFile={(data) => loadDocument(data)}
+        onNew={handleNew}
+        onCode={() => setCodeOpen(true)}
+      />
       <div className="workspace">
         <ShapePanel />
         <ReactFlowProvider>
@@ -166,7 +153,7 @@ export default function App() {
         }}
       />
       <NewDocumentDialog open={newOpen} onCancel={() => setNewOpen(false)} />
-      <ImportDialog request={importRequest} onCancel={closeImport} onImport={handleImport} />
+      <CodeImportDialog open={codeOpen} onClose={() => setCodeOpen(false)} onImport={handleCodeImport} />
     </div>
   );
 }

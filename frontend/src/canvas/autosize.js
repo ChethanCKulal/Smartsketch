@@ -67,10 +67,15 @@ export function measureNode(node) {
     return null; // groups wrap their children, they are never fitted
   }
 
-  if (type === "class" || type === "interface") {
+  if (type === "class" || type === "interface" || type === "abstractClass") {
     // Three compartments: title, attributes, methods. All three keep their
     // space even when empty, so an empty class still reads as a UML box.
-    const title = type === "interface" ? `«interface» ${node.label ?? ""}` : String(node.label ?? "");
+    const title =
+      type === "interface"
+        ? `«interface» ${node.label ?? ""}`
+        : type === "abstractClass"
+          ? `«abstract» ${node.label ?? ""}`
+          : String(node.label ?? "");
     const memberW = widest([...attrs, ...methods], MEMBER_FONT_SIZE);
     const contentW = Math.max(textWidth(title, fontSize, true), memberW);
     const attrH = Math.max(18, attrs.length * MEMBER_FONT_SIZE * 1.35 + 6);
@@ -98,12 +103,37 @@ export function measureNode(node) {
     };
   }
 
-  if (type === "attribute" || type === "usecase" || type === "multivaluedAttribute" || type === "derivedAttribute") {
+  if (type === "dfdProcess") {
+    // A DFD business process is a circle: the box is square so 50% is round.
+    const box = labelBox(node, fontSize);
+    const side = clamp(Math.ceil(Math.max(box.width * 1.5, box.height * 2.2)), 92, 340);
+    return { width: side, height: side };
+  }
+
+  if (type === "dataFlow") {
+    // A data flow is drawn as an arrow, and its label sits along it.
+    const box = labelBox(node, fontSize, 36);
+    return {
+      width: clamp(Math.ceil(box.width * 1.6), 130, 460),
+      height: clamp(Math.ceil(box.height + 8), 48, 160),
+    };
+  }
+
+  if (
+    type === "attribute" ||
+    type === "usecase" ||
+    type === "multivaluedAttribute" ||
+    type === "derivedAttribute"
+  ) {
     // Ellipses lose their width towards the text, hence the generous factor.
     const box = labelBox(node, fontSize);
+    // An imported attribute may carry its type and key under the name.
+    const detail = (node.attributes || []).filter(Boolean);
+    const detailW = detail.length ? widest(detail, 10) + 18 : 0;
+    const detailH = detail.length ? detail.length * 13 + 4 : 0;
     return {
-      width: clamp(Math.ceil(box.width * 1.55), 84, 420),
-      height: clamp(Math.ceil(box.height * 1.45), 44, 220),
+      width: clamp(Math.ceil(Math.max(box.width * 1.55, detailW)), 84, 420),
+      height: clamp(Math.ceil(box.height * 1.45 + detailH), 44, 220),
     };
   }
 
@@ -188,11 +218,11 @@ export function measureNode(node) {
   }
 
   if (type === "actor") {
+    // The figure is square (it keeps its proportions), and the name sits right
+    // beneath it, so the box is a square plus the label's height.
     const box = labelBox(node, fontSize);
-    return {
-      width: clamp(Math.ceil(box.width), 56, 260),
-      height: clamp(Math.ceil(box.height + 34), 76, 260),
-    };
+    const side = clamp(Math.ceil(Math.max(box.width, 64)), 64, 260);
+    return { width: side, height: clamp(Math.ceil(side + box.height), 96, 380) };
   }
 
   if (type === "text") {

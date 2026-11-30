@@ -79,7 +79,8 @@ function NodeProperties({ nodes, diagram, dispatch }) {
   // a selection never touches a shape outside it.
   const style = (partial) => patch({ style: partial });
 
-  const isClass = node.type === "class" || node.type === "interface";
+  const isClass =
+    node.type === "class" || node.type === "abstractClass" || node.type === "interface";
   const isErEntity = node.type === "entity" || node.type === "weakEntity";
   const types = shapesForFamily(diagram.diagram_type);
   if (node.type === "group" && !types.includes("group")) types.push("group");

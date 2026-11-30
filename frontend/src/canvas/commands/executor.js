@@ -9,6 +9,7 @@ import {
 } from "../../schema/canonical.js";
 import { measureNode } from "../autosize.js";
 import { arrowFromMarkers } from "../connectors.js";
+import { findFreePosition } from "../placement.js";
 
 /**
  * Fit a node's box to the text it holds.
@@ -73,9 +74,67 @@ export function applyCommand(diagram, command) {
   switch (action) {
     case ACTIONS.ADD_NODE: {
       const node = fitToText(createCanonicalNode(payload));
+      // A command names a shape, not a place: park it where it covers nothing.
+      // A shape dropped with the mouse keeps the position the user chose.
+      if (!payload.position) {
+        node.position = findFreePosition(next.nodes, node.size, node.position);
+      }
       next.nodes.push(node);
       next.meta.updatedAt = new Date().toISOString();
       return { ok: true, diagram: next, message: `Added ${node.label}.`, result: node };
+    }
+    case ACTIONS.ADD_RELATIONSHIP: {
+      // An ER relationship is the notation's own diamond shape, wired to the two
+      // shapes it joins — not a loose connector. One command, one undo step.
+      const source = payload.sourceId
+        ? next.nodes.find((n) => n.id === payload.sourceId)
+        : byLabel(next, payload.source);
+      const target = payload.targetId
+        ? next.nodes.find((n) => n.id === payload.targetId)
+        : byLabel(next, payload.target);
+      if (!source || !target) {
+        const missing = !source ? payload.source : payload.target;
+        return { ok: false, diagram, error: `Could not find ${missing}.` };
+      }
+      if (source.id === target.id) {
+        return { ok: false, diagram, error: "A relationship needs two different shapes." };
+      }
+      const base = String(payload.label || "Relationship").trim() || "Relationship";
+      let label = base;
+      for (let n = 2; next.nodes.some((node) => node.label.toLowerCase() === label.toLowerCase()); n += 1) {
+        label = `${base} ${n}`;
+      }
+      const cx =
+        (source.position.x + source.size.width / 2 + target.position.x + target.size.width / 2) / 2;
+      const cy =
+        (source.position.y + source.size.height / 2 + target.position.y + target.size.height / 2) / 2;
+      const node = fitToText(
+        createCanonicalNode({ type: payload.type || "relationship", label, position: { x: cx, y: cy } })
+      );
+      // Centre the shape on the midpoint between the two it joins, then move it
+      // aside if that midpoint is already taken by another shape.
+      node.position = findFreePosition(next.nodes, node.size, {
+        x: Math.round(cx - node.size.width / 2),
+        y: Math.round(cy - node.size.height / 2),
+      });
+      next.nodes.push(node);
+      for (const other of [source, target]) {
+        const linked = next.edges.some(
+          (e) =>
+            (e.source === other.id && e.target === node.id) ||
+            (e.source === node.id && e.target === other.id)
+        );
+        if (!linked) {
+          next.edges.push(createCanonicalEdge({ source: other.id, target: node.id, arrow: "none" }));
+        }
+      }
+      next.meta.updatedAt = new Date().toISOString();
+      return {
+        ok: true,
+        diagram: next,
+        message: `Added ${node.label} between ${source.label} and ${target.label}.`,
+        result: node,
+      };
     }
     case ACTIONS.DELETE_NODE: {
       const id = payload.id || byLabel(next, payload.label)?.id;

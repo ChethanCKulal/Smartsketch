@@ -10,6 +10,13 @@ export function useKeyboardShortcuts() {
       const typing = tag === "INPUT" || tag === "TEXTAREA" || e.target.isContentEditable;
       const store = useDiagramStore.getState();
 
+      // Ctrl/Cmd+S saves the document file, never the browser's copy of the page.
+      if (meta && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        store.saveDocument();
+        return;
+      }
+
       // Typing owns the keyboard, including the browser's own undo inside a text
       // field: no canvas shortcut may fire while text is being entered.
       if (typing || store.editingNodeId) return;

@@ -13,7 +13,7 @@ function Tip({ title, children, onClick, disabled, active }) {
   );
 }
 
-export default function Toolbar({ onUpload, onOpenFile, onNew }) {
+export default function Toolbar({ onUpload, onOpenFile, onNew, onCode }) {
   const diagram = useDiagramStore((s) => s.diagram);
   const dispatch = useDiagramStore((s) => s.dispatch);
   const undo = useDiagramStore((s) => s.undo);
@@ -72,11 +72,14 @@ export default function Toolbar({ onUpload, onOpenFile, onNew }) {
         <Tip title="Open JSON" onClick={() => fileRef.current?.click()}>
           Open
         </Tip>
-        <Tip title="Save the document (all pages) as JSON" onClick={saveDocument}>
+        <Tip title="Save the document (all pages) as a .json file you can reopen — Ctrl+S" onClick={() => saveDocument()}>
           Save
         </Tip>
         <Tip title="Upload photograph" onClick={onUpload}>
           Upload
+        </Tip>
+        <Tip title="Add a diagram from PlantUML or draw.io XML code" onClick={onCode}>
+          PlantUML/XML
         </Tip>
         <input
           ref={fileRef}

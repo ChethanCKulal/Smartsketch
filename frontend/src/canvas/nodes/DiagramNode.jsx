@@ -37,7 +37,11 @@ function shellStyle(node) {
   if (type === "derivedAttribute") {
     return { ...base, borderRadius: "50%", borderStyle: "dashed" };
   }
-  if (type === "roundedRectangle" || type === "process" || type === "dfdProcess") {
+  if (type === "dfdProcess") {
+    // DFD business process is a circle in the notation.
+    return { ...base, borderRadius: "50%" };
+  }
+  if (type === "roundedRectangle" || type === "process") {
     return { ...base, borderRadius: 18 };
   }
   if (type === "predefinedProcess") {
@@ -52,7 +56,7 @@ function shellStyle(node) {
   if (type === "dataStore") {
     return { ...base, borderLeft: `4px solid ${s.border}`, borderRight: 0, borderRadius: 0 };
   }
-  if (type === "externalEntity" || type === "class" || type === "interface") {
+  if (type === "externalEntity" || type === "class" || type === "abstractClass" || type === "interface") {
     return { ...base, borderRadius: 2 };
   }
   if (type === "text") {
@@ -79,7 +83,9 @@ function ShapeArt({ node }) {
     <svg
       className="node-shape"
       viewBox="0 0 100 100"
-      preserveAspectRatio="none"
+      // The stick figure keeps its proportions; every other outline stretches
+      // to fill its box (a diamond must fill the node, not float inside it).
+      preserveAspectRatio={art.uniform ? "xMidYMin meet" : "none"}
       aria-hidden="true"
     >
       {/* The box is stretched to the node's size, so the stroke is told not to
@@ -137,7 +143,8 @@ function NodeAnchors({ counts }) {
 export default function DiagramNode({ data, selected, id }) {
   const node = data.canonical;
   const style = shellStyle(node);
-  const isClass = node.type === "class" || node.type === "interface";
+  const isClass =
+    node.type === "class" || node.type === "abstractClass" || node.type === "interface";
   const isErEntity = node.type === "entity" || node.type === "weakEntity";
 
   const startEdit = (e, compartment) => {
@@ -161,8 +168,9 @@ export default function DiagramNode({ data, selected, id }) {
       />
       <NodeAnchors counts={data.anchors} />
       {node.type === "actor" ? (
-        <div style={{ textAlign: "center", lineHeight: 1.1 }}>
-          <div style={{ fontSize: 22 }}>☺</div>
+        // The stick figure is drawn behind this label by ShapeArt; the name sits
+        // under the figure, as UML draws an actor.
+        <div className="actor-label">
           <div className="label">{node.label}</div>
         </div>
       ) : isClass ? (
@@ -174,7 +182,11 @@ export default function DiagramNode({ data, selected, id }) {
             data-compartment="title"
             onDoubleClick={(e) => startEdit(e, "title")}
           >
-            {node.type === "interface" ? `\u00ABinterface\u00BB ${node.label}` : node.label}
+            {node.type === "interface"
+              ? `\u00ABinterface\u00BB ${node.label}`
+              : node.type === "abstractClass"
+                ? `\u00ABabstract\u00BB ${node.label}`
+                : node.label}
           </div>
           <div
             className="class-section class-attrs"

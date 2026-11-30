@@ -53,6 +53,7 @@ export const SHAPE_LIBRARY = [
     family: "uml",
     items: [
       { type: "class", label: "Class" },
+      { type: "abstractClass", label: "Abstract Class" },
       { type: "interface", label: "Interface" },
       { type: "package", label: "Package" },
       { type: "actor", label: "Actor" },

@@ -1,6 +1,6 @@
 import { SHAPE_ART } from "./shapeGeometry";
 
-const ROUND = new Set(["roundedRectangle", "process", "dfdProcess", "package"]);
+const ROUND = new Set(["roundedRectangle", "process", "package"]);
 const ELLIPSE = new Set([
   "ellipse",
   "usecase",
@@ -9,6 +9,7 @@ const ELLIPSE = new Set([
   "derivedAttribute",
   "terminator",
   "connector",
+  "dfdProcess",
 ]);
 
 const FILL = "#24344a";
@@ -80,6 +81,18 @@ export default function ShapePreview({ type, width = 38, height = 28 }) {
             />
           ) : null}
         </>
+      ) : type === "dataStore" ? (
+        // The open-ended store: filled box, but only the left edge, top and
+        // bottom are stroked — the same outline the canvas draws.
+        <g vectorEffect="non-scaling-stroke">
+          <rect x="1" y="1" width="98" height="98" fill={FILL} stroke="none" />
+          <path
+            d="M1 1 H99 M1 99 H99 M4 1 V99"
+            fill="none"
+            stroke={STROKE}
+            strokeWidth="1.5"
+          />
+        </g>
       ) : (
         <rect
           x="1"
@@ -96,7 +109,7 @@ export default function ShapePreview({ type, width = 38, height = 28 }) {
       )}
 
       {/* Notation details that are not part of the outline. */}
-      {(type === "class" || type === "interface") && (
+      {(type === "class" || type === "abstractClass" || type === "interface") && (
         <g stroke={STROKE} strokeWidth="1.5" vectorEffect="non-scaling-stroke">
           <line x1="1" y1="30" x2="99" y2="30" />
           <line x1="1" y1="62" x2="99" y2="62" />
@@ -132,12 +145,6 @@ export default function ShapePreview({ type, width = 38, height = 28 }) {
           strokeDasharray="3 3"
           vectorEffect="non-scaling-stroke"
         />
-      )}
-      {type === "dataStore" && (
-        <g stroke={STROKE} strokeWidth="1.5" vectorEffect="non-scaling-stroke">
-          <line x1="4" y1="1" x2="4" y2="99" />
-          <line x1="96" y1="1" x2="96" y2="99" />
-        </g>
       )}
       {type === "text" && (
         <text x="50" y="72" textAnchor="middle" fontSize="64" fill={STROKE} fontFamily="Georgia, serif">

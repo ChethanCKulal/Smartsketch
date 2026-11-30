@@ -49,6 +49,7 @@ export const NODE_TYPES = [
   "connector",
   "offPageConnector",
   "class",
+  "abstractClass",
   "interface",
   "package",
   "actor",
@@ -133,7 +134,7 @@ export const FAMILY_NODE_TYPES = {
     "derivedAttribute",
     "text",
   ],
-  uml: ["class", "interface", "package", "actor", "usecase", "text"],
+  uml: ["class", "abstractClass", "interface", "package", "actor", "usecase", "text"],
   dfd: ["dfdProcess", "dataStore", "externalEntity", "dataFlow", "text"],
 };
 
@@ -176,6 +177,7 @@ const CROSS_FAMILY = {
   derivedAttribute: { flowchart: "io", uml: "usecase", dfd: "dfdProcess" },
   // uml → others
   class: { flowchart: "process", er: "entity", dfd: "externalEntity" },
+  abstractClass: { flowchart: "process", er: "entity", dfd: "externalEntity" },
   interface: { flowchart: "process", er: "entity", dfd: "externalEntity" },
   package: { flowchart: "process", er: "entity", dfd: "externalEntity" },
   actor: { flowchart: "terminator", er: "attribute", dfd: "externalEntity" },

@@ -26,6 +26,19 @@ export class ImportError extends Error {
   }
 }
 
+/**
+ * The browser's <parsererror> text, reduced to the one line that says where the
+ * problem is ("error on line 3 at column 12: …"), so the user can fix the XML.
+ */
+function xmlErrorDetails(element) {
+  const text = String(element?.textContent || "")
+    .replace(/\s+/g, " ")
+    .replace(/^This page contains the following errors:\s*/i, "")
+    .replace(/\s*Below is a rendering of the page up to the first error\.?\s*$/i, "")
+    .trim();
+  return text ? [text.slice(0, 300)] : [];
+}
+
 /* --------------------------------------------------------------- detect --- */
 
 /** Cheap check: only these two document shapes are supported. */
@@ -135,9 +148,13 @@ export async function parseDrawioXml(text) {
     );
   }
 
-  const doc = new DOMParser().parseFromString(text, "application/xml");
-  if (doc.getElementsByTagName("parsererror")[0]) {
-    throw new ImportError("The XML is malformed and could not be read.");
+  const doc = new DOMParser().parseFromString(text.trim(), "application/xml");
+  const parseError = doc.getElementsByTagName("parsererror")[0];
+  if (parseError) {
+    throw new ImportError(
+      "The XML is malformed and could not be read.",
+      xmlErrorDetails(parseError)
+    );
   }
 
   const warnings = [];

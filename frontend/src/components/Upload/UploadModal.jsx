@@ -3,6 +3,8 @@ import { recognizeDiagram } from "../../services/api";
 
 const TYPES = ["image/png", "image/jpeg", "image/jpg"];
 const MAX = 8 * 1024 * 1024;
+// Recognition runs well below this; anything larger only makes the upload bigger.
+const MAX_SIDE = 1600;
 
 const TYPE_CARDS = [
   { id: "flowchart", label: "Flowchart", detail: "Process, decision, terminator…", glyph: "⇨" },
@@ -60,14 +62,29 @@ export default function UploadModal({ open, onClose, onRecognized }) {
     const inset = Math.round(Math.min(w, h) * (crop / 100) * 0.2);
     const cw = Math.abs(Math.cos(rad) * w) + Math.abs(Math.sin(rad) * h);
     const ch = Math.abs(Math.sin(rad) * w) + Math.abs(Math.cos(rad) * h);
-    canvas.width = cw;
-    canvas.height = ch;
+    // A full-resolution phone photo re-encoded as PNG is tens of megabytes: the
+    // server rejects the oversized body while it is still being sent, so the
+    // browser only reports "Failed to fetch". Draw at the size recognition uses.
+    const scale = Math.min(1, MAX_SIDE / Math.max(cw, ch));
+    canvas.width = Math.round(cw * scale);
+    canvas.height = Math.round(ch * scale);
     const ctx = canvas.getContext("2d");
+    ctx.scale(scale, scale);
     ctx.translate(cw / 2, ch / 2);
     ctx.rotate(rad);
     ctx.drawImage(img, -w / 2 + inset / 2, -h / 2 + inset / 2, w - inset, h - inset);
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
-    return new File([blob], file.name.replace(/\.\w+$/, ".png"), { type: "image/png" });
+    let blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+    if (blob && blob.size > MAX) {
+      // A dense drawing can still be too large as PNG; JPEG keeps it inside the limit.
+      blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
+    }
+    if (!blob) throw new Error("Could not prepare the image for upload.");
+    if (blob.size > MAX) {
+      throw new Error("Image is too detailed to upload. Raise the crop inset and try again.");
+    }
+    const ext = blob.type === "image/jpeg" ? ".jpg" : ".png";
+    const name = (file.name || "diagram").replace(/\.\w+$/, "") + ext;
+    return new File([blob], name, { type: blob.type });
   };
 
   const start = async () => {
@@ -102,6 +119,10 @@ export default function UploadModal({ open, onClose, onRecognized }) {
   };
 
   const chosen = TYPE_CARDS.find((t) => t.id === diagramType);
+  // Why a source contributed nothing, so a text-less result is never a mystery.
+  const sourceErrors = ["groq", "gemini"]
+    .map((key) => [key === "groq" ? "Groq" : "Gemini", sourcesReport?.[key]?.error])
+    .filter(([, why]) => why && !/^Not called/i.test(why));
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -188,6 +209,15 @@ export default function UploadModal({ open, onClose, onRecognized }) {
                 {sourcesReport.groq?.edge_count ?? "–"} edges
               </div>
             )}
+            {sourceErrors.length ? (
+              <div className="dialog-error">
+                {sourceErrors.map(([name, why]) => (
+                  <div key={name}>
+                    {name} failed: {why}
+                  </div>
+                ))}
+              </div>
+            ) : null}
             <div>Disagreements: {report.disagreements?.length || 0}</div>
             {report.warnings?.length ? <div>Warnings: {report.warnings.join(" ")}</div> : null}
           </div>

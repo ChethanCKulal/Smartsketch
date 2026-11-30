@@ -41,10 +41,11 @@ export default function NewDocumentDialog({ open, onCancel }) {
     onCancel();
   };
 
-  const saveThenCreate = () => {
+  const saveThenCreate = async () => {
     setSaving(true);
     setError(null);
-    const saved = saveDocument();
+    // The save can open a file dialog, so wait for the write to finish.
+    const saved = await saveDocument();
     setSaving(false);
     if (!saved) {
       // The store keeps the document and reports why; never discard work here.

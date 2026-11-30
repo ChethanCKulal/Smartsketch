@@ -20,7 +20,7 @@ import {
   undo as undoHistory,
 } from "../canvas/history/historyManager.js";
 import { ACTIONS } from "../canvas/commands/types.js";
-import { downloadJson, safeFileName } from "../utils/download.js";
+import { safeFileName, saveDocumentFile } from "../utils/download.js";
 
 const initialDocument = createDocument("flowchart");
 const initialPage = initialDocument.pages[0];
@@ -336,25 +336,41 @@ export const useDiagramStore = create((set, get) => ({
    * (clean only after success, document kept on failure) can be checked
    * outside a browser.
    */
-  saveDocument(write = downloadJson) {
+  saveDocument(write) {
     const { document } = get();
     const payload = toFilePayload(document);
-    try {
-      write(`${safeFileName(document.name, "sketchcanvas")}.json`, payload);
-    } catch (error) {
+    // Called straight from an onClick handler the argument is the click event,
+    // not a writer, so anything that is not a function falls back to the file.
+    const writer = typeof write === "function" ? write : saveDocumentFile;
+    const name = `${safeFileName(document.name, "sketchcanvas")}.json`;
+    const done = () => {
       set({
-        status: `Could not save: ${error?.message || "the browser refused the download"}. Your work is still open.`,
+        // Only a completed write marks the document clean.
+        savedSnapshot: documentSnapshot(document),
+        status: `Saved ${payload.pages.length} page${payload.pages.length === 1 ? "" : "s"} to ${name}.`,
+        statusKind: "ok",
+      });
+      return true;
+    };
+    const failed = (error) => {
+      if (error?.name === "AbortError") {
+        set({ status: "Save cancelled — your work is still open.", statusKind: "warn" });
+        return false;
+      }
+      set({
+        status: `Could not save: ${error?.message || "the browser refused the file"}. Your work is still open.`,
         statusKind: "error",
       });
       return false;
+    };
+    try {
+      // A picker writer writes asynchronously; a plain download is already done.
+      const result = writer(name, payload);
+      if (result && typeof result.then === "function") return result.then(done, failed);
+    } catch (error) {
+      return failed(error);
     }
-    set({
-      // Only a completed write marks the document clean.
-      savedSnapshot: documentSnapshot(document),
-      status: `Saved ${payload.pages.length} page${payload.pages.length === 1 ? "" : "s"} to ${safeFileName(document.name, "sketchcanvas")}.json.`,
-      statusKind: "ok",
-    });
-    return true;
+    return done();
   },
 
   newDocument(diagramType = "flowchart") {

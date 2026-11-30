@@ -20,7 +20,7 @@ import {
 } from "../src/schema/canonical.js";
 import { ACTIONS } from "../src/canvas/commands/types.js";
 import { applyCommand } from "../src/canvas/commands/executor.js";
-import { SHAPE_ART } from "../src/canvas/shapeGeometry.js";
+import { SHAPE_ART, boxRadius } from "../src/canvas/shapeGeometry.js";
 import {
   CONNECTOR_PRESETS,
   DEFAULT_END_MARKER,
@@ -81,7 +81,11 @@ assert.ok(FAMILY_NODE_TYPES.er.includes("entity"), "ER must offer an entity");
 assert.ok(FAMILY_NODE_TYPES.er.includes("relationship"), "ER must offer a relationship");
 assert.ok(FAMILY_NODE_TYPES.er.includes("attribute"), "ER must offer an attribute");
 assert.ok(FAMILY_NODE_TYPES.uml.includes("class"), "UML must offer a class");
+assert.ok(FAMILY_NODE_TYPES.uml.includes("abstractClass"), "UML must offer an abstract class");
 assert.ok(FAMILY_NODE_TYPES.uml.includes("interface"), "UML must offer an interface");
+assert.ok(FAMILY_NODE_TYPES.uml.includes("package"), "UML must offer a package");
+assert.ok(FAMILY_NODE_TYPES.uml.includes("actor"), "UML must offer an actor");
+assert.ok(FAMILY_NODE_TYPES.uml.includes("usecase"), "UML must offer a use case");
 for (const type of ["dfdProcess", "dataStore", "externalEntity", "dataFlow"]) {
   assert.ok(FAMILY_NODE_TYPES.dfd.includes(type), `DFD must offer ${type}`);
 }
@@ -90,6 +94,14 @@ for (const type of ["dfdProcess", "dataStore", "externalEntity", "dataFlow"]) {
 assert.equal(SHAPE_ART.decision.body, SHAPE_ART.diamond.body, "decision draws the diamond");
 assert.equal(SHAPE_ART.relationship.body, SHAPE_ART.diamond.body, "ER relationship draws the diamond");
 assert.equal(SHAPE_ART.io.body, SHAPE_ART.parallelogram.body, "input/output is a parallelogram");
+
+// UML: an actor is a stick figure, and a DFD process is a circle.
+assert.ok(SHAPE_ART.actor?.detail?.length >= 5, "an actor is drawn as a stick figure");
+assert.ok(SHAPE_ART.package?.body?.startsWith("M"), "a UML package is drawn with its tab");
+assert.equal(boxRadius("dfdProcess"), "50%", "a DFD business process is a circle");
+// DFD: a data flow is an arrow, not a box.
+assert.ok(SHAPE_ART.dataFlow?.body?.startsWith("M"), "a data flow is drawn as an arrow");
+assert.ok(CATALOG_TYPES.includes("abstractClass"), "the abstract class is in the shape library");
 
 // Generic shapes still map into an explicitly chosen family, so recognition
 // output keeps its existing treatment.
