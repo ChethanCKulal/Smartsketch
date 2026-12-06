@@ -1,30 +1,47 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import {
+  ChevronDown,
+  Code2,
+  Download,
+  FileJson,
+  FilePlus2,
+  FolderOpen,
+  History,
+  Image as ImageIcon,
+  ImageOff,
+  Moon,
+  Palette,
+  Save,
+  ShieldCheck,
+  Sparkles,
+  Sun,
+  ImageUp,
+} from "lucide-react";
 import { DIAGRAM_TYPES } from "../../schema/canonical";
 import { ACTIONS } from "../../canvas/commands/types";
 import { useDiagramStore } from "../../state/diagramStore";
 import { CANVAS_BACKGROUNDS, useUiStore } from "../../state/uiStore";
 import { exportPng, exportSvg, openJsonFile } from "../Export/exportDiagram";
+import { useProjectStore } from "../../state/projectStore";
 
-function Tip({ title, children, onClick, disabled, active }) {
-  return (
-    <button className={`tb-btn ${active ? "active" : ""}`} title={title} onClick={onClick} disabled={disabled}>
-      {children}
-    </button>
-  );
-}
-
-export default function Toolbar({ onUpload, onOpenFile, onNew, onCode }) {
+/**
+ * The editor header. Everything that used to be a row of text buttons is now a
+ * File menu, so the bar holds only the document identity, its version pill, the
+ * diagram type and the primary Export action.
+ */
+export default function Toolbar({
+  onUpload,
+  onOpenFile,
+  onNew,
+  onCode,
+  onVersions,
+  onTextToDiagram,
+  onValidate,
+}) {
+  const doc = useDiagramStore((s) => s.document);
   const diagram = useDiagramStore((s) => s.diagram);
   const dispatch = useDiagramStore((s) => s.dispatch);
-  const undo = useDiagramStore((s) => s.undo);
-  const redo = useDiagramStore((s) => s.redo);
-  const history = useDiagramStore((s) => s.history);
-  const selectedIds = useDiagramStore((s) => s.selectedIds);
-  const selectedEdgeIds = useDiagramStore((s) => s.selectedEdgeIds);
-  const clipboard = useDiagramStore((s) => s.clipboard);
-  const setClipboard = useDiagramStore((s) => s.setClipboard);
-  const snapToGrid = useDiagramStore((s) => s.snapToGrid);
-  const setSnap = useDiagramStore((s) => s.setSnap);
+  const renameDocument = useDiagramStore((s) => s.renameDocument);
   const saveDocument = useDiagramStore((s) => s.saveDocument);
   const theme = useUiStore((s) => s.theme);
   const toggleTheme = useUiStore((s) => s.toggleTheme);
@@ -32,175 +49,210 @@ export default function Toolbar({ onUpload, onOpenFile, onNew, onCode }) {
   const setCanvasBackground = useUiStore((s) => s.setCanvasBackground);
   const gridVisible = useUiStore((s) => s.gridVisible);
   const setGridVisible = useUiStore((s) => s.setGridVisible);
+  const project = useProjectStore((s) => s.project);
+  const saveNow = useProjectStore((s) => s.saveNow);
+
+  const [fileOpen, setFileOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [canvasOpen, setCanvasOpen] = useState(false);
-  const fileRef = useRef();
+  const [title, setTitle] = useState(doc.name);
+  const fileRef = useRef(null);
+  const menuRef = useRef(null);
 
-  const selectedNodes = diagram.nodes.filter((n) => selectedIds.includes(n.id));
-  const locked = selectedNodes.length > 0 && selectedNodes.every((n) => n.locked);
+  useEffect(() => setTitle(doc.name), [doc.name]);
 
-  const copy = () => {
-    const nodes = selectedNodes.map((n) => structuredClone(n));
-    const ids = new Set(nodes.map((n) => n.id));
-    const edges = diagram.edges.filter((e) => ids.has(e.source) && ids.has(e.target)).map((e) => structuredClone(e));
-    setClipboard({ nodes, edges });
+  // One outside click closes whichever popover is open.
+  useEffect(() => {
+    if (!fileOpen && !exportOpen && !canvasOpen) return undefined;
+    const onDown = (event) => {
+      if (menuRef.current?.contains(event.target)) return;
+      setFileOpen(false);
+      setExportOpen(false);
+      setCanvasOpen(false);
+    };
+    const onKey = (event) => {
+      if (event.key !== "Escape") return;
+      setFileOpen(false);
+      setExportOpen(false);
+      setCanvasOpen(false);
+    };
+    window.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [fileOpen, exportOpen, canvasOpen]);
+
+  const closeMenus = () => {
+    setFileOpen(false);
+    setExportOpen(false);
+    setCanvasOpen(false);
   };
 
-  const cut = () => {
-    copy();
-    dispatch({ action: ACTIONS.DELETE_SELECTION, payload: { ids: [...selectedIds, ...selectedEdgeIds] } });
+  const describe = (fn) => () => {
+    closeMenus();
+    fn();
   };
 
-  const paste = () => {
-    if (!clipboard.nodes?.length) return;
-    dispatch({ action: ACTIONS.PASTE, payload: clipboard });
+  const commitTitle = () => {
+    const next = title.trim();
+    if (!next || next === doc.name) {
+      setTitle(doc.name);
+      return;
+    }
+    renameDocument(next);
   };
 
+  const save = () => (project ? saveNow({ manual: true }) : saveDocument());
   const nextTheme = theme === "dark" ? "light" : "dark";
-  const customColor = /^#[0-9a-f]{6}$/i.test(canvasBackground) ? canvasBackground : "#101722";
+  const customColor = /^#[0-9a-f]{6}$/i.test(canvasBackground) ? canvasBackground : "#141414";
 
   return (
     <header className="top-toolbar">
-      <div className="brand">
-        <div className="brand-mark" />
-        SketchCanvas
-      </div>
-      <div className="toolbar-group">
-        <Tip title="New document" onClick={onNew}>
-          New
-        </Tip>
-        <Tip title="Open JSON" onClick={() => fileRef.current?.click()}>
-          Open
-        </Tip>
-        <Tip title="Save the document (all pages) as a .json file you can reopen — Ctrl+S" onClick={() => saveDocument()}>
-          Save
-        </Tip>
-        <Tip title="Upload photograph" onClick={onUpload}>
-          Upload
-        </Tip>
-        <Tip title="Add a diagram from PlantUML or draw.io XML code" onClick={onCode}>
-          PlantUML/XML
-        </Tip>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="application/json"
-          hidden
-          onChange={async (e) => {
-            const file = e.target.files?.[0];
-            e.target.value = "";
-            if (!file) return;
-            const data = await openJsonFile(file);
-            onOpenFile(data);
-          }}
-        />
-      </div>
-      <div className="toolbar-group">
-        <Tip title="Undo (Ctrl+Z)" onClick={undo} disabled={!history.past.length}>
-          Undo
-        </Tip>
-        <Tip title="Redo (Ctrl+Y)" onClick={redo} disabled={!history.future.length}>
-          Redo
-        </Tip>
-      </div>
-      <div className="toolbar-group">
-        <Tip title="Zoom in" onClick={() => window.__scZoomIn?.()}>
-          +
-        </Tip>
-        <Tip title="Zoom out" onClick={() => window.__scZoomOut?.()}>
-          −
-        </Tip>
-        <Tip title="Fit to screen" onClick={() => window.__scFit?.({ padding: 0.2 })}>
-          Fit
-        </Tip>
-        <Tip
-          title={
-            selectedIds.length
-              ? "Resize the selected shapes to their text"
-              : "Resize every shape to the text it holds"
-          }
-          onClick={() => dispatch({ action: ACTIONS.FIT_TEXT, payload: { ids: selectedIds } })}
-          disabled={!diagram.nodes.length}
+      <a className="tb-brand" href="#/" title="SmartSketch home">
+        <span className="brand-mark" aria-hidden="true" />
+        <span className="tb-brand-text">SmartSketch</span>
+      </a>
+
+      <div className="tb-menus" ref={menuRef}>
+        <div className="export-menu">
+          <button
+            type="button"
+            className={`tb-btn tb-file-btn ${fileOpen ? "active" : ""}`}
+            aria-haspopup="menu"
+            aria-expanded={fileOpen}
+            title="Document actions"
+            onClick={() => {
+              setFileOpen((open) => !open);
+              setExportOpen(false);
+              setCanvasOpen(false);
+            }}
+          >
+            File
+            <ChevronDown size={14} aria-hidden="true" />
+          </button>
+          {fileOpen && (
+            <div className="tb-menu export-pop" role="menu">
+              <button type="button" role="menuitem" onClick={describe(onNew)}>
+                <FilePlus2 size={16} aria-hidden="true" />
+                New document
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={describe(() => fileRef.current?.click())}
+              >
+                <FolderOpen size={16} aria-hidden="true" />
+                Open JSON…
+              </button>
+              <button type="button" role="menuitem" onClick={describe(save)}>
+                <Save size={16} aria-hidden="true" />
+                Save
+                <span className="pop-key">Ctrl+S</span>
+              </button>
+              <div className="pop-divider" role="separator" />
+              <button type="button" role="menuitem" onClick={describe(onUpload)}>
+                <ImageUp size={16} aria-hidden="true" />
+                Upload sketch…
+              </button>
+              <button type="button" role="menuitem" onClick={describe(onCode)}>
+                <Code2 size={16} aria-hidden="true" />
+                PlantUML / XML…
+              </button>
+              <div className="pop-divider" role="separator" />
+              <button type="button" role="menuitem" onClick={describe(onValidate)}>
+                <ShieldCheck size={16} aria-hidden="true" />
+                Validate diagram
+              </button>
+            </div>
+          )}
+        </div>
+
+        <button
+          type="button"
+          className="tb-btn tb-text-action"
+          title="Generate a diagram from a written description"
+          onClick={onTextToDiagram}
         >
-          Fit text
-        </Tip>
-      </div>
-      <div className="toolbar-group">
-        <Tip
-          title="Delete"
-          onClick={() => dispatch({ action: ACTIONS.DELETE_SELECTION, payload: { ids: [...selectedIds, ...selectedEdgeIds] } })}
-          disabled={!selectedIds.length && !selectedEdgeIds.length}
-        >
-          Delete
-        </Tip>
-        <Tip title="Copy (Ctrl+C)" onClick={copy} disabled={!selectedIds.length}>
-          Copy
-        </Tip>
-        <Tip title="Paste (Ctrl+V)" onClick={paste} disabled={!clipboard.nodes?.length}>
-          Paste
-        </Tip>
-        <Tip title="Cut (Ctrl+X)" onClick={cut} disabled={!selectedIds.length}>
-          Cut
-        </Tip>
-      </div>
-      <div className="toolbar-group">
-        <Tip
-          title="Group"
-          onClick={() => dispatch({ action: ACTIONS.GROUP, payload: { ids: selectedIds } })}
-          disabled={selectedIds.length < 2}
-        >
-          Group
-        </Tip>
-        <Tip
-          title="Ungroup"
-          onClick={() => dispatch({ action: ACTIONS.UNGROUP, payload: { ids: selectedIds } })}
-          disabled={!selectedNodes.some((n) => n.type === "group")}
-        >
-          Ungroup
-        </Tip>
-        <Tip
-          title={locked ? "Unlock" : "Lock"}
-          onClick={() =>
-            dispatch({
-              action: locked ? ACTIONS.UNLOCK : ACTIONS.LOCK,
-              payload: { ids: selectedIds },
-            })
-          }
-          disabled={!selectedIds.length}
-        >
-          {locked ? "Unlock" : "Lock"}
-        </Tip>
-        <Tip title="Toggle snap to grid" active={snapToGrid} onClick={() => setSnap(!snapToGrid)}>
-          Snap
-        </Tip>
-      </div>
-      <div className="toolbar-group">
-        <select
-          className="toolbar-select"
-          title="Diagram type"
-          value={diagram.diagram_type}
-          onChange={(e) => dispatch({ action: ACTIONS.SET_DIAGRAM_TYPE, payload: { diagram_type: e.target.value } })}
-        >
-          {DIAGRAM_TYPES.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.label}
-            </option>
-          ))}
-        </select>
+          <Sparkles size={15} aria-hidden="true" />
+          Text to diagram
+        </button>
       </div>
 
-      <div className="toolbar-group toolbar-end">
+      <input
+        ref={fileRef}
+        type="file"
+        accept="application/json"
+        hidden
+        onChange={async (event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (!file) return;
+          const data = await openJsonFile(file);
+          onOpenFile(data);
+        }}
+      />
+
+      <input
+        className="tb-title"
+        value={title}
+        aria-label="Document name"
+        spellCheck={false}
+        title="Document name — click to rename"
+        onChange={(event) => setTitle(event.target.value)}
+        onBlur={commitTitle}
+        onKeyDown={(event) => {
+          event.stopPropagation();
+          if (event.key === "Enter") event.currentTarget.blur();
+          if (event.key === "Escape") {
+            setTitle(doc.name);
+            event.currentTarget.blur();
+          }
+        }}
+      />
+
+      {project ? (
+        <button type="button" className="tb-pill" onClick={onVersions} title="Version history for this page">
+          <History size={15} aria-hidden="true" />
+          Versions
+        </button>
+      ) : null}
+
+      <select
+        className="toolbar-select"
+        title="Diagram type"
+        aria-label="Diagram type"
+        value={diagram.diagram_type}
+        onChange={(event) =>
+          dispatch({
+            action: ACTIONS.SET_DIAGRAM_TYPE,
+            payload: { diagram_type: event.target.value },
+          })
+        }
+      >
+        {DIAGRAM_TYPES.map((type) => (
+          <option key={type.id} value={type.id}>
+            {type.label}
+          </option>
+        ))}
+      </select>
+
+      <div className="toolbar-end">
         <div className="export-menu">
-          <Tip
+          <button
+            type="button"
+            className={`tb-icon-btn ${canvasOpen ? "active" : ""}`}
             title="Canvas background and grid"
-            active={canvasOpen}
+            aria-label="Canvas background and grid"
             onClick={() => {
-              setCanvasOpen((v) => !v);
+              setCanvasOpen((open) => !open);
+              setFileOpen(false);
               setExportOpen(false);
             }}
           >
-            Canvas
-          </Tip>
+            <Palette size={17} aria-hidden="true" />
+          </button>
           {canvasOpen && (
             <div className="export-pop canvas-pop">
               <div className="pop-title">Canvas background</div>
@@ -221,14 +273,14 @@ export default function Toolbar({ onUpload, onOpenFile, onNew, onCode }) {
                   type="color"
                   value={customColor}
                   aria-label="Custom canvas background"
-                  onChange={(e) => setCanvasBackground(e.target.value)}
+                  onChange={(event) => setCanvasBackground(event.target.value)}
                 />
               </label>
               <label className="pop-check">
                 <input
                   type="checkbox"
                   checked={gridVisible}
-                  onChange={(e) => setGridVisible(e.target.checked)}
+                  onChange={(event) => setGridVisible(event.target.checked)}
                 />
                 Show grid
               </label>
@@ -238,90 +290,84 @@ export default function Toolbar({ onUpload, onOpenFile, onNew, onCode }) {
 
         <button
           type="button"
-          className="tb-btn theme-toggle"
+          className="tb-icon-btn"
           title={`Switch to ${nextTheme} theme`}
           aria-label={`Switch to ${nextTheme} theme`}
           onClick={toggleTheme}
         >
-          {nextTheme === "light" ? <SunIcon /> : <MoonIcon />}
+          {nextTheme === "light" ? <Sun size={17} aria-hidden="true" /> : <Moon size={17} aria-hidden="true" />}
         </button>
 
         <div className="export-menu">
-          <Tip
-            title="Export"
-            active={exportOpen}
+          <button
+            type="button"
+            className="tb-primary"
+            aria-haspopup="menu"
+            aria-expanded={exportOpen}
             onClick={() => {
-              setExportOpen((v) => !v);
+              setExportOpen((open) => !open);
+              setFileOpen(false);
               setCanvasOpen(false);
             }}
           >
+            <Download size={16} aria-hidden="true" />
             Export
-          </Tip>
+            <ChevronDown size={14} aria-hidden="true" />
+          </button>
           {exportOpen && (
-            <div className="export-pop">
+            <div className="tb-menu export-pop" role="menu">
+              <div className="pop-title">Dark canvas</div>
               <button
-                title="Export the current page as a PNG image"
-                onClick={async () => {
-                  await exportPng();
-                  setExportOpen(false);
-                }}
+                type="button"
+                role="menuitem"
+                onClick={describe(() => exportPng({ background: "#141414" }))}
               >
-                PNG — this page
+                <Moon size={16} aria-hidden="true" />
+                PNG · dark canvas
               </button>
               <button
-                title="Export the current page as an SVG image"
-                onClick={async () => {
-                  await exportSvg();
-                  setExportOpen(false);
-                }}
+                type="button"
+                role="menuitem"
+                onClick={describe(() => exportSvg({ background: "#141414", theme: "dark" }))}
               >
-                SVG — this page
+                <FileJson size={16} aria-hidden="true" />
+                SVG · dark canvas
+              </button>
+              <div className="pop-divider" role="separator" />
+              <div className="pop-title">Light / transparent</div>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={describe(() => exportPng({ background: "#ffffff" }))}
+              >
+                <ImageIcon size={16} aria-hidden="true" />
+                PNG · white
               </button>
               <button
-                title="Save the whole document, including every page, as JSON"
-                onClick={() => {
-                  saveDocument();
-                  setExportOpen(false);
-                }}
+                type="button"
+                role="menuitem"
+                onClick={describe(() => exportPng({ background: "transparent" }))}
               >
-                JSON — all pages
+                <ImageOff size={16} aria-hidden="true" />
+                PNG · transparent
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={describe(() => exportSvg({ background: "#ffffff", theme: "light" }))}
+              >
+                <FileJson size={16} aria-hidden="true" />
+                SVG · light
+              </button>
+              <div className="pop-divider" role="separator" />
+              <button type="button" role="menuitem" onClick={describe(saveDocument)}>
+                <FileJson size={16} aria-hidden="true" />
+                JSON · all pages
               </button>
             </div>
           )}
         </div>
       </div>
     </header>
-  );
-}
-
-function SunIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" strokeWidth="1.8" />
-      <g stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-        <line x1="12" y1="2.2" x2="12" y2="4.6" />
-        <line x1="12" y1="19.4" x2="12" y2="21.8" />
-        <line x1="2.2" y1="12" x2="4.6" y2="12" />
-        <line x1="19.4" y1="12" x2="21.8" y2="12" />
-        <line x1="5.1" y1="5.1" x2="6.8" y2="6.8" />
-        <line x1="17.2" y1="17.2" x2="18.9" y2="18.9" />
-        <line x1="5.1" y1="18.9" x2="6.8" y2="17.2" />
-        <line x1="17.2" y1="6.8" x2="18.9" y2="5.1" />
-      </g>
-    </svg>
-  );
-}
-
-function MoonIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5Z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinejoin="round"
-      />
-    </svg>
   );
 }

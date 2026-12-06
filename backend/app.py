@@ -7,6 +7,8 @@ from routes.health import health_bp
 from routes.recognize import recognize_bp
 from routes.chat import chat_bp
 from routes.export import export_bp
+from routes.generate import generate_bp
+from routes.validate import validate_bp
 
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
 load_dotenv()
@@ -19,6 +21,8 @@ def create_app():
     app.register_blueprint(recognize_bp, url_prefix="/api")
     app.register_blueprint(chat_bp, url_prefix="/api")
     app.register_blueprint(export_bp, url_prefix="/api")
+    app.register_blueprint(generate_bp, url_prefix="/api")
+    app.register_blueprint(validate_bp, url_prefix="/api")
 
     @app.errorhandler(413)
     def too_large(_error):

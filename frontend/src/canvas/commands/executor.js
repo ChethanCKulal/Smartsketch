@@ -370,7 +370,7 @@ export function applyCommand(diagram, command) {
         label: payload.label || "Group",
         position: { x: minX - 16, y: minY - 36 },
         size: { width: maxX - minX + 32, height: maxY - minY + 52 },
-        style: { fill: "rgba(40,58,82,0.35)", border: "#5d7ea3", color: "#c5d4e6" },
+        style: { fill: "rgba(249,115,22,0.10)", border: "#f97316", color: "#fdba74" },
       });
       for (const node of members) {
         node.parentId = group.id;

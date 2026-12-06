@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { ACTIONS } from "../canvas/commands/types";
 import { useDiagramStore } from "../state/diagramStore";
+import { useProjectStore } from "../state/projectStore";
 
 export function useKeyboardShortcuts() {
   useEffect(() => {
@@ -10,10 +11,15 @@ export function useKeyboardShortcuts() {
       const typing = tag === "INPUT" || tag === "TEXTAREA" || e.target.isContentEditable;
       const store = useDiagramStore.getState();
 
-      // Ctrl/Cmd+S saves the document file, never the browser's copy of the page.
+      // Ctrl/Cmd+S saves, never the browser's copy of the page. A cloud project
+      // saves to the account; a free document still downloads its JSON file.
       if (meta && e.key.toLowerCase() === "s") {
         e.preventDefault();
-        store.saveDocument();
+        if (useProjectStore.getState().project) {
+          useProjectStore.getState().saveNow({ manual: true });
+        } else {
+          store.saveDocument();
+        }
         return;
       }
 

@@ -37,7 +37,7 @@ export function diagramToFlow(diagram) {
       type: "diagramEdge",
       data: { canonical: edge },
       style: {
-        stroke: edge.style?.border || "#8fb4d9",
+        stroke: edge.style?.border || "#7d9bff",
         strokeWidth: edge.style?.borderWidth || 1.6,
         strokeDasharray: dashArray(edge.lineStyle || edge.style?.lineStyle),
       },

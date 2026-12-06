@@ -1,0 +1,214 @@
+/* ================================================= landing refresh =======
+ * Imported after landing.css: frosted navigation, dot-grid hero, and the
+ * elevated sketch-to-diagram preview card. Reads the same theme tokens, so the
+ * dark theme follows without a second set of rules.
+ */
+
+.lp-shell {
+  /* The hero dot grid bleeds past the 1200px container; clip the bleed instead
+     of letting it add a horizontal scrollbar to the page. */
+  overflow-x: clip;
+  background:
+    radial-gradient(60% 34% at 82% -4%, rgba(234, 88, 12, 0.1) 0%, transparent 64%),
+    var(--bg);
+}
+:root[data-theme="dark"] .lp-shell {
+  background:
+    radial-gradient(60% 34% at 82% -4%, rgba(249, 115, 22, 0.13) 0%, transparent 64%),
+    var(--bg);
+}
+
+/* Inline highlight: a coral wash that reads as a marker pen on the warm paper. */
+.lp-mark {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--accent-soft);
+  color: var(--accent-soft-text);
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------------ nav -- */
+.lp-nav {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+  border-bottom: 1px solid var(--border);
+}
+.lp-nav-inner { height: 64px; gap: 22px; }
+.lp-nav-links { margin-left: 12px; }
+.lp-nav-link { font-size: 13.5px; font-weight: 500; }
+.lp-nav-link:hover { background: var(--accent-soft); color: var(--accent); }
+
+.lp-btn-primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: var(--accent-shadow);
+}
+.lp-btn-primary:hover {
+  background: var(--accent-2);
+  box-shadow: 0 10px 26px rgba(234, 88, 12, 0.26);
+  transform: translateY(-1px);
+}
+.lp-btn-outline { background: var(--panel); border-color: var(--border); }
+.lp-btn-outline:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.lp-btn-ghost:hover { background: var(--hover); border-color: var(--border-strong); }
+
+/* ----------------------------------------------------------------- hero -- */
+.lp-hero {
+  position: relative;
+  padding-top: 84px;
+  padding-bottom: 72px;
+  gap: 56px;
+  isolation: isolate;
+}
+/* Dot grid behind the hero, fading out before the fold. */
+.lp-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0 calc(50% - 50vw);
+  z-index: -1;
+  background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
+  background-size: 22px 22px;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.55) 62%, transparent 96%);
+  mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.55) 62%, transparent 96%);
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+.lp-eyebrow {
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--border));
+  background: var(--accent-soft);
+  color: var(--accent-soft-text);
+  letter-spacing: 0.06em;
+}
+
+.lp-hero h1 {
+  margin-bottom: 20px;
+  font-size: clamp(34px, 4.3vw, 56px);
+  line-height: 1.1;
+  letter-spacing: -0.032em;
+  font-weight: 800;
+}
+.lp-hero h1 span { display: block; }
+.lp-hero h1 .lp-hero-accent {
+  background: linear-gradient(100deg, var(--accent) 10%, var(--accent-2) 90%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.lp-lede { font-size: 16.5px; line-height: 1.6; color: var(--muted); }
+.lp-hero-points li::before { content: "✓"; color: var(--accent); }
+.lp-hero-actions .lp-btn { display: inline-flex; align-items: center; gap: 8px; }
+
+/* --------------------------------------------------------- preview card -- */
+.lp-hero-visual { position: relative; }
+
+.lp-hero-glow {
+  inset: -14% -12% -16% -14%;
+  border-radius: 50%;
+  background: radial-gradient(58% 58% at 54% 46%, rgba(249, 115, 22, 0.28), transparent 72%);
+  filter: blur(10px);
+}
+
+.lp-preview-card {
+  position: relative;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: 0 25px 50px -12px rgba(28, 25, 23, 0.22), 0 0 0 1px rgba(255, 255, 255, 0.5) inset;
+  animation: lp-float 8s ease-in-out infinite;
+}
+:root[data-theme="dark"] .lp-preview-card {
+  border-color: var(--border-strong);
+  box-shadow: 0 25px 60px -12px rgba(2, 8, 20, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.05) inset;
+}
+.lp-preview-card .lp-hero-art {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  box-shadow: none;
+  animation: none;
+}
+
+/* The AI badge sits exactly on the conversion seam of the artwork. */
+.lp-preview-badge {
+  position: absolute;
+  left: 49%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px 6px 9px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
+  border-radius: 999px;
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  box-shadow: 0 8px 22px rgba(234, 88, 12, 0.26);
+  white-space: nowrap;
+}
+.lp-preview-badge::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  animation: lp-ping 2.6s ease-out infinite;
+  pointer-events: none;
+}
+.lp-preview-badge svg { color: var(--accent); }
+
+@keyframes lp-ping {
+  0% { transform: scale(0.9); opacity: 0.7; }
+  70% { transform: scale(1.5); opacity: 0; }
+  100% { transform: scale(1.5); opacity: 0; }
+}
+
+/* Animated conversion divider down the middle of the preview. */
+.lp-preview-divider {
+  position: absolute;
+  left: 49%;
+  top: 8%;
+  bottom: 8%;
+  width: 1px;
+  background: linear-gradient(180deg, transparent, var(--accent), transparent);
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+/* --------------------------------------------------------------- cards -- */
+.lp-category-card,
+.lp-feature-card,
+.lp-step,
+.lp-template-card {
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+.lp-category-card:hover,
+.lp-template-card:hover,
+.lp-feature-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--border));
+  box-shadow: 0 14px 34px rgba(28, 25, 23, 0.11);
+}
+.lp-feature-card { background: var(--surface); }
+.lp-feature-badge {
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--border));
+  background: var(--accent-soft);
+  color: var(--accent-soft-text);
+}
+.lp-step-number { background: var(--accent); color: var(--on-accent); }
+.lp-card-cta,
+.lp-template-type,
+.lp-art-caption-accent { color: var(--accent); }
+.lp-art-frame { fill: var(--surface); }
+.lp-art-node { stroke: var(--accent); }
+.lp-art-node-soft { fill: var(--accent-soft); stroke: var(--accent); }

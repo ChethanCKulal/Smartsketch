@@ -22,10 +22,14 @@ export const CANVAS_BACKGROUNDS = [
 ];
 
 const CANVAS_COLORS = {
-  dark: "#101722",
-  light: "#eef2f8",
+  dark: "#141414",
+  light: "#faf9f6",
   white: "#ffffff",
 };
+
+// Grid tones: warm stone on the light paper, architectural graphite on the
+// obsidian dark canvas.
+const GRID_COLORS = { light: "#d6d3cd", dark: "#262626" };
 
 function read(key, fallback) {
   try {
@@ -44,8 +48,19 @@ function write(key, value) {
   }
 }
 
+function prefersDark() {
+  try {
+    return Boolean(window.matchMedia?.("(prefers-color-scheme: dark)").matches);
+  } catch {
+    return false;
+  }
+}
+
+/** A stored choice wins; otherwise the operating system decides. */
 function initialTheme() {
-  return THEMES.includes(read(THEME_KEY, "")) ? read(THEME_KEY, "dark") : "dark";
+  const stored = read(THEME_KEY, "");
+  if (THEMES.includes(stored)) return stored;
+  return prefersDark() ? "dark" : "light";
 }
 
 /** Paint the theme on the document so every surface switches at once. */
@@ -56,6 +71,22 @@ export function applyTheme(theme) {
 
 const theme = initialTheme();
 applyTheme(theme);
+
+/** Follow the OS while the user has never picked a theme themselves. */
+function watchSystemTheme() {
+  try {
+    const query = window.matchMedia?.("(prefers-color-scheme: dark)");
+    if (!query?.addEventListener) return;
+    query.addEventListener("change", (event) => {
+      if (THEMES.includes(read(THEME_KEY, ""))) return;
+      const next = event.matches ? "dark" : "light";
+      applyTheme(next);
+      useUiStore.setState({ theme: next });
+    });
+  } catch {
+    // No media query support: the initial choice still applies.
+  }
+}
 
 export const useUiStore = create((set, get) => ({
   theme,
@@ -85,6 +116,8 @@ export const useUiStore = create((set, get) => ({
   },
 }));
 
+watchSystemTheme();
+
 /** The concrete background colour currently painted behind the diagram. */
 export function canvasColor(canvasBackground, theme) {
   if (!canvasBackground || canvasBackground === "auto") {
@@ -97,14 +130,14 @@ export function canvasColor(canvasBackground, theme) {
 /** The colour shape interiors (and hollow arrowheads) sit in front of. */
 export function markerBackdrop(canvasBackground, theme) {
   const color = canvasColor(canvasBackground, theme);
-  return color === "transparent" ? (theme === "light" ? "#ffffff" : "#101722") : color;
+  return color === "transparent" ? (theme === "light" ? "#faf9f6" : "#141414") : color;
 }
 
 /** A grid that stays visible on both light and dark canvases. */
 export function gridColor(canvasBackground, theme) {
   const color = canvasColor(canvasBackground, theme);
-  if (color === "transparent") return theme === "light" ? "#c9d4e0" : "#243044";
-  return luminance(color) > 0.55 ? "#c9d4e0" : "#243044";
+  if (color === "transparent") return GRID_COLORS[theme] || GRID_COLORS.light;
+  return luminance(color) > 0.55 ? GRID_COLORS.light : GRID_COLORS.dark;
 }
 
 export function isLightColor(color) {

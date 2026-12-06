@@ -426,7 +426,7 @@ export function labelColorFor(fill) {
     return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
   };
   const luminance = 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
-  return luminance > 0.45 ? "#1f2937" : "#e8eef6";
+  return luminance > 0.45 ? "#1f2937" : "#e9eefc";
 }
 
 /** Node style overrides from an mxGraph style string (partial, merged later). */

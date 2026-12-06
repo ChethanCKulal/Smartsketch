@@ -19,21 +19,22 @@ import { useDiagramStore } from "../../state/diagramStore";
 
 // A small, useful palette; any other value can be typed as a hex code.
 const SWATCHES = [
-  "#e8eef6",
+  "#e9eefc",
   "#ffffff",
-  "#c8ddf5",
-  "#c5e6d0",
-  "#f6e3b4",
-  "#f0c9c9",
-  "#e0d4f5",
-  "#1e2a3a",
-  "#2f4763",
-  "#4c8dff",
-  "#5cbc8a",
-  "#d4b05c",
-  "#d46565",
-  "#a06bd4",
-  "#101722",
+  "#c6cfe2",
+  "#94a2bd",
+  "#d7e0ff",
+  "#7d9bff",
+  "#2f5bff",
+  "#a78bfa",
+  "#cdebde",
+  "#22b573",
+  "#e2b25c",
+  "#101827",
+  "#0d1524",
+  "#1e2a41",
+  "#33415e",
+  "#080d18",
 ];
 
 export default function PropertiesPanel() {
@@ -563,7 +564,7 @@ function toHex(color) {
   const value = String(color || "").trim();
   if (/^#[0-9a-f]{6}$/i.test(value)) return value;
   if (/^#[0-9a-f]{3}$/i.test(value)) return expandHex(value);
-  return "#1e2a3a";
+  return "#101827";
 }
 
 function expandHex(value) {

@@ -31,7 +31,7 @@ export async function saveDocumentFile(filename, data) {
   }
   const handle = await window.showSaveFilePicker({
     suggestedName: filename,
-    types: [{ description: "SketchCanvas document", accept: { "application/json": [".json"] } }],
+    types: [{ description: "SmartSketch document", accept: { "application/json": [".json"] } }],
   });
   const writable = await handle.createWritable();
   await writable.write(text);

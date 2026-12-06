@@ -13,7 +13,7 @@ const TYPE_CARDS = [
   { id: "dfd", label: "DFD", detail: "Processes, data stores, flows", glyph: "◉" },
 ];
 
-export default function UploadModal({ open, onClose, onRecognized }) {
+export default function UploadModal({ open, onClose, onRecognized, onSourceImage }) {
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState("");
   const [rotation, setRotation] = useState(0);
@@ -101,6 +101,9 @@ export default function UploadModal({ open, onClose, onRecognized }) {
     setProgress("Processing Image");
     try {
       const payload = await transformedFile();
+      // Hand the prepared picture to the project (if one is open) so it can be
+      // kept in Supabase Storage next to the diagram it produced.
+      onSourceImage?.(payload);
       const result = await recognizeDiagram({
         file: payload,
         diagramType,

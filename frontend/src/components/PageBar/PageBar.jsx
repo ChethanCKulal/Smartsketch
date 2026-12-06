@@ -1,29 +1,33 @@
 import { useEffect, useRef, useState } from "react";
+import { ChevronDown, MoreHorizontal, Pencil, Plus } from "lucide-react";
 import { pageHasContent } from "../../schema/document";
 import { useDiagramStore } from "../../state/diagramStore";
+import { useProjectStore } from "../../state/projectStore";
 import ConfirmDialog from "../Dialogs/ConfirmDialog";
 
 /**
- * The page strip under the canvas: one tab per page, an add button and the
- * actions for the active page. Double-click a tab to rename it.
+ * The page strip under the canvas: clean page-name tabs that scroll sideways, a
+ * page switcher for long documents, and the actions for the active page.
+ * Double-click a tab to rename it.
  */
-export default function PageBar({ dirty = false, onNotice }) {
+export default function PageBar({ onNotice }) {
   const document = useDiagramStore((s) => s.document);
   const activePageId = useDiagramStore((s) => s.activePageId);
   const setActivePage = useDiagramStore((s) => s.setActivePage);
   const addPage = useDiagramStore((s) => s.addPage);
   const duplicatePage = useDiagramStore((s) => s.duplicatePage);
   const renamePage = useDiagramStore((s) => s.renamePage);
-  const renameDocument = useDiagramStore((s) => s.renameDocument);
   const deletePage = useDiagramStore((s) => s.deletePage);
   const movePage = useDiagramStore((s) => s.movePage);
 
   const [renaming, setRenaming] = useState(null); // { id, value }
-  const [docRenaming, setDocRenaming] = useState(null); // draft name, or null
+  const [renameError, setRenameError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState(null);
   const renameRef = useRef(null);
   const barRef = useRef(null);
+  const tabsRef = useRef(null);
 
   const pages = document.pages;
   const activeIndex = pages.findIndex((page) => page.id === activePageId);
@@ -37,30 +41,85 @@ export default function PageBar({ dirty = false, onNotice }) {
     }
   }, [renaming]);
 
-  const commitDocRename = () => {
-    if (docRenaming !== null) renameDocument(docRenaming);
-    setDocRenaming(null);
-  };
-
-  // Close the actions menu on an outside click.
+  // Keep the active tab in view when the page changes from elsewhere.
   useEffect(() => {
-    if (!menuOpen) return undefined;
+    const tab = tabsRef.current?.querySelector('[aria-selected="true"]');
+    tab?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [activePageId]);
+
+  // Close the popovers on an outside click.
+  useEffect(() => {
+    if (!menuOpen && !switcherOpen) return undefined;
     const onDown = (event) => {
-      if (barRef.current && !barRef.current.contains(event.target)) setMenuOpen(false);
+      if (barRef.current && !barRef.current.contains(event.target)) {
+        setMenuOpen(false);
+        setSwitcherOpen(false);
+      }
     };
     window.addEventListener("mousedown", onDown);
     return () => window.removeEventListener("mousedown", onDown);
-  }, [menuOpen]);
+  }, [menuOpen, switcherOpen]);
+
+  /** Why a name cannot be used, or "" when it is fine. */
+  const renameProblem = (id, value) => {
+    const trimmed = String(value || "").trim();
+    if (!trimmed) return "A page name cannot be empty.";
+    if (trimmed.length > 60) return "Use 60 characters or fewer.";
+    if (pages.some((page) => page.id !== id && page.name === trimmed)) {
+      return `A page named "${trimmed}" already exists.`;
+    }
+    return "";
+  };
 
   const startRename = (page) => {
     setMenuOpen(false);
+    setRenameError("");
     setRenaming({ id: page.id, value: page.name });
   };
 
-  const commitRename = () => {
-    if (!renaming) return;
-    renamePage(renaming.id, renaming.value);
+  const cancelRename = () => {
     setRenaming(null);
+    setRenameError("");
+  };
+
+  /** Returns true when the page was actually renamed. */
+  const commitRename = () => {
+    if (!renaming) return false;
+    const page = pages.find((item) => item.id === renaming.id);
+    const trimmed = renaming.value.trim();
+    if (page && trimmed === page.name) {
+      cancelRename();
+      return false;
+    }
+    const problem = renameProblem(renaming.id, trimmed);
+    if (problem) {
+      setRenameError(problem);
+      return false;
+    }
+    if (!renamePage(renaming.id, trimmed)) {
+      setRenameError("That page name could not be used.");
+      return false;
+    }
+    cancelRename();
+    // A cloud project writes the new name on the next save; asking for it now
+    // means a rename survives even if the tab is closed straight away.
+    if (useProjectStore.getState().project) {
+      useProjectStore.getState().saveNow({ thumbnail: false });
+    }
+    return true;
+  };
+
+  // Clicking away discards an invalid draft and says why, rather than leaving a
+  // name that silently did not change.
+  const blurRename = () => {
+    if (!renaming) return;
+    const problem = renameProblem(renaming.id, renaming.value);
+    if (problem) {
+      onNotice?.(problem, "error");
+      cancelRename();
+      return;
+    }
+    commitRename();
   };
 
   const requestDelete = (page) => {
@@ -83,38 +142,7 @@ export default function PageBar({ dirty = false, onNotice }) {
 
   return (
     <nav className="page-bar" aria-label="Diagram pages" ref={barRef}>
-      {docRenaming !== null ? (
-        <div className="page-doc">
-          <input
-            className="page-doc-input"
-            autoFocus
-            aria-label="Document name"
-            value={docRenaming}
-            onChange={(event) => setDocRenaming(event.target.value)}
-            onBlur={commitDocRename}
-            onKeyDown={(event) => {
-              event.stopPropagation();
-              if (event.key === "Enter") commitDocRename();
-              if (event.key === "Escape") setDocRenaming(null);
-            }}
-          />
-        </div>
-      ) : (
-        <div
-          className="page-doc"
-          title={`${document.name} — double-click to rename. Saved as a .json file with this name.`}
-          onDoubleClick={() => setDocRenaming(document.name)}
-        >
-          <span className="page-doc-name">{document.name}</span>
-          {dirty ? (
-            <span className="page-dirty" title="Unsaved changes" aria-label="Unsaved changes">
-              ●
-            </span>
-          ) : null}
-        </div>
-      )}
-
-      <div className="page-tabs" role="tablist" aria-label="Pages">
+      <div className="page-tabs" role="tablist" aria-label="Pages" ref={tabsRef}>
         {pages.map((page, index) => {
           const isActive = page.id === active?.id;
           if (renaming?.id === page.id) {
@@ -124,14 +152,24 @@ export default function PageBar({ dirty = false, onNotice }) {
                   ref={renameRef}
                   value={renaming.value}
                   aria-label="Page name"
-                  onChange={(event) => setRenaming({ id: page.id, value: event.target.value })}
-                  onBlur={commitRename}
+                  aria-invalid={Boolean(renameError)}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setRenaming({ id: page.id, value });
+                    setRenameError(renameProblem(page.id, value));
+                  }}
+                  onBlur={blurRename}
                   onKeyDown={(event) => {
                     event.stopPropagation();
                     if (event.key === "Enter") commitRename();
-                    if (event.key === "Escape") setRenaming(null);
+                    if (event.key === "Escape") cancelRename();
                   }}
                 />
+                {renameError ? (
+                  <span className="page-rename-error" role="alert">
+                    {renameError}
+                  </span>
+                ) : null}
               </div>
             );
           }
@@ -142,7 +180,7 @@ export default function PageBar({ dirty = false, onNotice }) {
               role="tab"
               aria-selected={isActive}
               className={`page-tab ${isActive ? "active" : ""}`}
-              title={`${page.name} — ${page.diagram.diagram_type}, ${page.diagram.nodes.length} nodes. Double-click to rename.`}
+              title={`${page.name} — ${page.diagram.diagram_type}, ${page.diagram.nodes.length} node(s), ${page.diagram.edges.length} connector(s). Double-click to rename.`}
               onClick={() => setActivePage(page.id)}
               onDoubleClick={() => startRename(page)}
               onAuxClick={(event) => {
@@ -151,11 +189,21 @@ export default function PageBar({ dirty = false, onNotice }) {
               data-index={index}
             >
               <span className="page-tab-name">{page.name}</span>
-              <span className="page-tab-count">{page.diagram.nodes.length}</span>
             </button>
           );
         })}
       </div>
+
+      <button
+        type="button"
+        className="page-btn page-rename"
+        title={active ? `Rename ${active.name}` : "Rename page"}
+        aria-label="Rename page"
+        disabled={!active}
+        onClick={() => startRename(active)}
+      >
+        <Pencil size={13} aria-hidden="true" />
+      </button>
 
       <button
         type="button"
@@ -164,8 +212,46 @@ export default function PageBar({ dirty = false, onNotice }) {
         aria-label="Add a page"
         onClick={() => addPage()}
       >
-        +
+        <Plus size={14} aria-hidden="true" />
       </button>
+
+      {!single ? (
+        <div className="export-menu page-switcher">
+          <button
+            type="button"
+            className={`page-switcher-btn ${switcherOpen ? "active" : ""}`}
+            title={`Go to page — ${active?.name || ""}`}
+            aria-haspopup="menu"
+            aria-expanded={switcherOpen}
+            onClick={() => {
+              setSwitcherOpen((open) => !open);
+              setMenuOpen(false);
+            }}
+          >
+            Page {activeIndex + 1} / {pages.length}
+            <ChevronDown size={13} aria-hidden="true" />
+          </button>
+          {switcherOpen ? (
+            <div className="export-pop page-pop page-list-pop" role="menu">
+              {pages.map((page, index) => (
+                <button
+                  key={page.id}
+                  type="button"
+                  role="menuitem"
+                  className={page.id === active?.id ? "active" : ""}
+                  onClick={() => {
+                    setActivePage(page.id);
+                    setSwitcherOpen(false);
+                  }}
+                >
+                  <span className="page-list-index">{index + 1}</span>
+                  {page.name}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="page-menu export-menu">
         <button
@@ -175,9 +261,12 @@ export default function PageBar({ dirty = false, onNotice }) {
           aria-label="Page actions"
           aria-haspopup="menu"
           aria-expanded={menuOpen}
-          onClick={() => setMenuOpen((open) => !open)}
+          onClick={() => {
+            setMenuOpen((open) => !open);
+            setSwitcherOpen(false);
+          }}
         >
-          ⋮
+          <MoreHorizontal size={16} aria-hidden="true" />
         </button>
         {menuOpen && active ? (
           <div className="export-pop page-pop" role="menu">

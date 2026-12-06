@@ -461,7 +461,7 @@ await check("mxGraph styles are read, not interpreted", () => {
   // Unset label colours follow the fill so imported light shapes stay readable
   // on the dark canvas, while an explicit fontColor always wins.
   assert.equal(labelColorFor("#dae8fc"), "#1f2937");
-  assert.equal(labelColorFor("#1e2a3a"), "#e8eef6");
+  assert.equal(labelColorFor("#1e2a3a"), "#e9eefc");
   assert.equal(labelColorFor("transparent"), null);
   const [plain] = convertMxCells(
     [{ id: "2", value: "Light", style: "rounded=1;fillColor=#d5e8d4;", vertex: true, geometry: { x: 0, y: 0, width: 120, height: 60 } }],

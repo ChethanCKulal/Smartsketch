@@ -7,6 +7,7 @@ import {
 } from "@xyflow/react";
 import { DEFAULT_MARKER_SIZE, markerSpec } from "../connectors";
 import { markerBackdrop, useUiStore } from "../../state/uiStore";
+import { paintEdgeStyle } from "../paint";
 
 /**
  * One path per routing style. Elbow is the same orthogonal path as rounded,
@@ -93,7 +94,9 @@ export default function DiagramEdge({
     targetPosition,
   });
 
-  const color = canonical.style?.border || style?.stroke || "#8fb4d9";
+  // Light mode paints the default blue strokes in black, like the shapes.
+  const edgeStyle = paintEdgeStyle(style, theme);
+  const color = edgeStyle.stroke || "#7d9bff";
   const size = canonical.markerSize || DEFAULT_MARKER_SIZE;
   const startSpec = markerSpec(canonical.startMarker);
   const endSpec = markerSpec(canonical.endMarker);
@@ -126,7 +129,7 @@ export default function DiagramEdge({
         // A connector is only a few pixels wide; this widens the area that can
         // be clicked so the properties panel is reachable.
         interactionWidth={interactionWidth}
-        style={style}
+        style={edgeStyle}
         markerStart={hasStart ? `url(#${startId})` : undefined}
         markerEnd={hasEnd ? `url(#${endId})` : undefined}
       />

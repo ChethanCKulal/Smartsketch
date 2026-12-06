@@ -77,6 +77,21 @@ def test_empty_diagram_renders_blank_canvas():
     assert svg.startswith("<svg") and svg.endswith("</svg>")
 
 
+def test_dark_theme_export_uses_charcoal_canvas_and_white_ink():
+    svg = diagram_to_svg(DIAGRAM, theme="dark")
+    assert "#141414" in svg  # obsidian canvas
+    assert "#181818" in svg  # graphite node fill
+    assert "#ffffff" in svg  # crisp white outline / label
+    assert "#e5e7eb" in svg  # light connector stroke
+    assert "#4767e8" not in svg  # no light-theme accent leaks through
+
+
+def test_transparent_export_has_no_canvas_fill():
+    svg = diagram_to_svg(DIAGRAM, theme="dark", transparent=True)
+    assert "#141414" not in svg
+    assert svg.startswith("<svg")
+
+
 def _single(node_type, label="Thing", **extra):
     return {
         "nodes": [

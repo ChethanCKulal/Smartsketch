@@ -57,13 +57,24 @@ async function importPastedXml(text) {
         warnings ? "warn" : "ok"
       );
     } else {
-      store.loadDiagram(pages[0].diagram);
-      store.setStatus(
-        `Pasted ${plural(shapes, "shape")} and ${plural(connectors, "connector")} from the XML${
-          warnings ? ` — ${plural(warnings, "warning")}` : ""
-        }.`,
-        warnings ? "warn" : "ok"
-      );
+      // Pasting a whole diagram replaces the page, so an occupied page asks
+      // first; the confirmation reports the paste once it really lands.
+      const loaded = store.loadDiagram(pages[0].diagram, {
+        after: (applied) => {
+          if (!applied?.ok) return;
+          store.setStatus(
+            `Pasted ${plural(shapes, "shape")} and ${plural(connectors, "connector")} from the XML${
+              warnings ? ` — ${plural(warnings, "warning")}` : ""
+            }.`,
+            warnings ? "warn" : "ok"
+          );
+        },
+      });
+      if (loaded?.pending) return;
+      if (!loaded?.ok) {
+        store.setStatus(loaded?.error || "The pasted XML could not be loaded.", "error");
+        return;
+      }
     }
 
     // The shapes land after React commits; fit once they are on the canvas.
@@ -93,14 +104,23 @@ async function importPastedErSchema(text) {
       return;
     }
 
-    store.loadDiagram(parsed.diagram);
-    store.setStatus(
-      `Pasted ${plural(shapes, "shape")} and ${plural(connectors, "connector")} from the ER schema${
-        warnings.length ? ` — ${plural(warnings.length, "warning")}` : ""
-      }.`,
-      warnings.length ? "warn" : "ok"
-    );
-    window.setTimeout(() => window.__scFit?.({ padding: 0.2 }), 120);
+    const loaded = store.loadDiagram(parsed.diagram, {
+      after: (applied) => {
+        if (!applied?.ok) return;
+        store.setStatus(
+          `Pasted ${plural(shapes, "shape")} and ${plural(connectors, "connector")} from the ER schema${
+            warnings.length ? ` — ${plural(warnings.length, "warning")}` : ""
+          }.`,
+          warnings.length ? "warn" : "ok"
+        );
+        window.setTimeout(() => window.__scFit?.({ padding: 0.2 }), 120);
+      },
+    });
+    if (loaded?.pending) return;
+    if (!loaded?.ok) {
+      store.setStatus(loaded?.error || "The pasted ER schema could not be loaded.", "error");
+      return;
+    }
   } catch (error) {
     store.setStatus(error?.message || "The pasted ER schema could not be read.", "error");
   }

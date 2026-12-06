@@ -3,16 +3,17 @@ import {
   ReactFlow,
   Background,
   ConnectionMode,
-  Controls,
   MiniMap,
   SelectionMode,
   applyNodeChanges,
   applyEdgeChanges,
   useReactFlow,
 } from "@xyflow/react";
+import { Maximize2, Minus, Plus } from "lucide-react";
 import "@xyflow/react/dist/style.css";
 import DiagramNode from "../../canvas/nodes/DiagramNode";
 import DiagramEdge from "../../canvas/edges/DiagramEdge";
+import CanvasActions from "./CanvasActions";
 import { diagramToFlow } from "../../canvas/adapter";
 import { ACTIONS } from "../../canvas/commands/types";
 import { useDiagramStore } from "../../state/diagramStore";
@@ -241,15 +242,47 @@ export default function Canvas() {
         maxZoom={2.5}
         defaultEdgeOptions={{ type: "diagramEdge" }}
       >
-        {gridVisible && <Background gap={gridSize} size={1} color={grid} />}
+        {gridVisible &&
+          (theme === "dark" ? (
+            // Architectural square grid: a fine 20px cell on the obsidian floor.
+            <Background variant="lines" gap={20} size={1} color={grid} />
+          ) : (
+            <Background variant="dots" gap={gridSize} size={1.4} color={grid} />
+          ))}
         <MiniMap
           pannable
           zoomable
-          nodeColor="#4c8dff"
-          maskColor={isLightColor(background) ? "rgba(248,250,253,0.72)" : "rgba(10,14,20,0.7)"}
+          ariaLabel="Diagram minimap"
+          nodeColor={
+            theme === "dark" ? "#6366f1" : isLightColor(background) ? "#ea580c" : "#f97316"
+          }
+          maskColor={
+            theme === "dark"
+              ? "rgba(20, 20, 20, 0.78)"
+              : isLightColor(background)
+                ? "rgba(250, 249, 246, 0.78)"
+                : "rgba(20, 20, 20, 0.78)"
+          }
         />
-        <Controls showInteractive={false} />
+        <div className="zoom-pill" role="group" aria-label="Zoom controls">
+          <button type="button" className="zoom-btn" title="Zoom out" aria-label="Zoom out" onClick={() => zoomOut()}>
+            <Minus size={16} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="zoom-btn"
+            title="Fit to screen"
+            aria-label="Fit to screen"
+            onClick={() => fitView({ padding: 0.2 })}
+          >
+            <Maximize2 size={15} aria-hidden="true" />
+          </button>
+          <button type="button" className="zoom-btn" title="Zoom in" aria-label="Zoom in" onClick={() => zoomIn()}>
+            <Plus size={16} aria-hidden="true" />
+          </button>
+        </div>
       </ReactFlow>
+      <CanvasActions />
       {menu && (
         <div className="ctx-menu" style={{ left: menu.x, top: menu.y }}>
           <button

@@ -31,7 +31,10 @@ def export_svg():
     if not ok:
         return jsonify({"error": "Invalid diagram JSON.", "details": errors}), 400
 
-    svg = diagram_to_svg(cleaned)
+    # Export can keep the dark canvas theme or a light / transparent ground.
+    theme = body.get("theme") if body.get("theme") in ("dark", "light") else "light"
+    transparent = bool(body.get("transparent"))
+    svg = diagram_to_svg(cleaned, theme=theme, transparent=transparent)
     return send_file(
         io.BytesIO(svg.encode("utf-8")),
         mimetype="image/svg+xml",

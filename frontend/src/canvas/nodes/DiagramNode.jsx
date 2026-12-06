@@ -2,10 +2,10 @@ import { Handle, NodeResizer } from "@xyflow/react";
 import { SIDES, SIDE_POSITION, anchorId, slotPercent } from "../handles";
 import { SHAPE_ART, hasShapeArt } from "../shapeGeometry";
 import { useDiagramStore } from "../../state/diagramStore";
+import { useUiStore } from "../../state/uiStore";
+import { paintNodeStyle } from "../paint";
 
-function shellStyle(node) {
-  const s = node.style || {};
-  const type = node.type;
+function shellStyle(s, type) {
   const base = {
     background: s.fill,
     border: `${s.borderWidth || 1.5}px solid ${s.border}`,
@@ -73,10 +73,10 @@ function shellStyle(node) {
  * and border width. The layer sits behind the label and never takes a pointer
  * event, so a shape can be selected, dragged and edited like any other.
  */
-function ShapeArt({ node }) {
-  const art = SHAPE_ART[node.type];
+function ShapeArt({ type, style }) {
+  const art = SHAPE_ART[type];
   if (!art) return null;
-  const s = node.style || {};
+  const s = style;
   const bodies = art.bodies || [art.body];
   const strokeWidth = s.borderWidth ?? 1.5;
   return (
@@ -142,7 +142,9 @@ function NodeAnchors({ counts }) {
 
 export default function DiagramNode({ data, selected, id }) {
   const node = data.canonical;
-  const style = shellStyle(node);
+  const theme = useUiStore((state) => state.theme);
+  const paint = paintNodeStyle(node.style, theme, node.type);
+  const style = shellStyle(paint, node.type);
   const isClass =
     node.type === "class" || node.type === "abstractClass" || node.type === "interface";
   const isErEntity = node.type === "entity" || node.type === "weakEntity";
@@ -159,12 +161,12 @@ export default function DiagramNode({ data, selected, id }) {
       onDoubleClick={(e) => startEdit(e, isClass ? "title" : null)}
       title={isClass ? "Double-click a compartment to edit it" : "Double-click to edit text"}
     >
-      <ShapeArt node={node} />
+      <ShapeArt type={node.type} style={paint} />
       <NodeResizer
         isVisible={selected && !node.locked}
         minWidth={40}
         minHeight={28}
-        color="#4c8dff"
+        color={theme === "light" ? "#ea580c" : "#3b82f6"}
       />
       <NodeAnchors counts={data.anchors} />
       {node.type === "actor" ? (

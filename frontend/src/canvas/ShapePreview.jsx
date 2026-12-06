@@ -1,3 +1,4 @@
+import { useUiStore } from "../state/uiStore";
 import { SHAPE_ART } from "./shapeGeometry";
 
 const ROUND = new Set(["roundedRectangle", "process", "package"]);
@@ -12,14 +13,20 @@ const ELLIPSE = new Set([
   "dfdProcess",
 ]);
 
-const FILL = "#24344a";
-const STROKE = "#7aa2c9";
+// The library mirrors the canvas: inverted light strokes on graphite chips for
+// the dark theme, white shapes with charcoal outlines on the warm paper theme.
+const PALETTE = {
+  dark: { fill: "#242424", stroke: "#e5e7eb" },
+  light: { fill: "#ffffff", stroke: "#1c1917" },
+};
 
 /**
  * A preview drawn from the same geometry the canvas uses, so the library can
  * never advertise a shape the editor draws differently.
  */
 export default function ShapePreview({ type, width = 38, height = 28 }) {
+  const theme = useUiStore((s) => s.theme);
+  const { fill: FILL, stroke: STROKE } = PALETTE[theme] || PALETTE.dark;
   const art = SHAPE_ART[type];
   const dash = type === "derivedAttribute" ? "4 3" : undefined;
 

@@ -8,10 +8,10 @@ from diagram.schema import default_style
 
 # White-background export overrides for readability.
 _EXPORT_STYLE = {
-    "fill": "#f0f4f8",
-    "border": "#3a6b9f",
+    "fill": "#eef2fc",
+    "border": "#4767e8",
     "borderWidth": 1.5,
-    "color": "#1a1a1a",
+    "color": "#0c1322",
     "font": "Segoe UI",
     "fontSize": 13,
     "fontStyle": "normal",
@@ -22,13 +22,43 @@ _EXPORT_STYLE = {
     "arrow": "forward",
 }
 
+# Charcoal canvas counterpart: graphite fills, white outlines and labels.
+_DARK_STYLE = {
+    **_EXPORT_STYLE,
+    "fill": "#181818",
+    "border": "#ffffff",
+    "color": "#ffffff",
+}
+
 
 # ER-specific palette for attribute ovals, entity boxes, relationship diamonds.
 _ER_EXPORT = {
-    "attribute": {"fill": "#dce8f5", "border": "#4a7fb5", "color": "#1a1a1a"},
-    "entity": {"fill": "#c8ddf5", "border": "#2c6aa0", "color": "#0d1b2a"},
-    "relationship": {"fill": "#c5e6d0", "border": "#2a8a4a", "color": "#0d1b2a"},
-    "weakEntity": {"fill": "#d5c8f0", "border": "#6a4aae", "color": "#0d1b2a"},
+    "attribute": {"fill": "#e6ecff", "border": "#4767e8", "color": "#0c1322"},
+    "entity": {"fill": "#dce5ff", "border": "#2f5bff", "color": "#0c1322"},
+    "relationship": {"fill": "#dcf5e9", "border": "#12905a", "color": "#0c1322"},
+    "weakEntity": {"fill": "#e9e1fe", "border": "#7a5cf0", "color": "#0c1322"},
+}
+
+# On the dark canvas every notation shape reads as one family: graphite fill,
+# white outline, white ink.
+_DARK_ER_EXPORT = {
+    key: {"fill": "#181818", "border": "#ffffff", "color": "#ffffff"}
+    for key in _ER_EXPORT
+}
+
+_THEMES = {
+    "light": {
+        "style": _EXPORT_STYLE,
+        "er": _ER_EXPORT,
+        "background": "#ffffff",
+        "edge": "#4767e8",
+    },
+    "dark": {
+        "style": _DARK_STYLE,
+        "er": _DARK_ER_EXPORT,
+        "background": "#141414",
+        "edge": "#e5e7eb",
+    },
 }
 
 
@@ -63,12 +93,12 @@ def _anchor(node, side):
     }[side]
 
 
-def _edge_svg(edge, nodes, ox, oy):
+def _edge_svg(edge, nodes, ox, oy, palette):
     source = _find(nodes, edge.get("source"))
     target = _find(nodes, edge.get("target"))
     if not source or not target:
         return ""
-    style = {**_EXPORT_STYLE, **(edge.get("style") or {})}
+    style = {**palette["style"], **(edge.get("style") or {})}
 
     sx, sy = source["position"]["x"], source["position"]["y"]
     tx, ty = target["position"]["x"], target["position"]["y"]
@@ -101,7 +131,7 @@ def _edge_svg(edge, nodes, ox, oy):
         marker += ' marker-start="url(#arrow-start)"'
 
     parts = [
-        f'<path d="{path}" fill="none" stroke="{_esc(style["border"])}" '
+        f'<path d="{path}" fill="none" stroke="{_esc(palette["edge"])}" '
         f'stroke-width="{style.get("borderWidth", 1.6)}"{dash}{marker}/>'
     ]
     label = edge.get("label") or ""
@@ -114,10 +144,10 @@ def _edge_svg(edge, nodes, ox, oy):
     return "".join(parts)
 
 
-def _node_svg(node, ox, oy):
-    base = {**_EXPORT_STYLE}
+def _node_svg(node, ox, oy, palette):
+    base = {**palette["style"]}
     # Apply ER-specific palette for recognized shapes.
-    er_override = _ER_EXPORT.get(node.get("type"))
+    er_override = palette["er"].get(node.get("type"))
     if er_override:
         base.update(er_override)
     # Use only structural overrides from canonical style (ignore fill/color on
@@ -271,11 +301,21 @@ def _node_svg(node, ox, oy):
     return "".join(parts)
 
 
-def diagram_to_svg(diagram) -> str:
+def diagram_to_svg(diagram, theme="light", transparent=False) -> str:
+    palette = _THEMES.get(theme, _THEMES["light"])
+    background = "" if transparent else palette["background"]
     nodes = diagram.get("nodes") or []
     edges = diagram.get("edges") or []
     if not nodes:
-        return _wrap(800, 500, '<rect x="0" y="0" width="800" height="500" fill="#ffffff"/>', 800, 500)
+        fill = "none" if transparent else palette["background"]
+        return _wrap(
+            800,
+            500,
+            f'<rect x="0" y="0" width="800" height="500" fill="{fill}"/>',
+            800,
+            500,
+            palette["edge"],
+        )
 
     pad = 40
     x_min = min(n["position"]["x"] for n in nodes)
@@ -285,25 +325,30 @@ def diagram_to_svg(diagram) -> str:
     width = x_max - x_min + pad * 2
     height = y_max - y_min + pad * 2
 
-    parts = [f'<rect x="0" y="0" width="{width:.0f}" height="{height:.0f}" fill="#ffffff"/>']
+    parts = []
+    if background:
+        parts.append(
+            f'<rect x="0" y="0" width="{width:.0f}" height="{height:.0f}" '
+            f'fill="{background}"/>'
+        )
     for edge in edges:
-        parts.append(_edge_svg(edge, nodes, x_min - pad, y_min - pad))
+        parts.append(_edge_svg(edge, nodes, x_min - pad, y_min - pad, palette))
     for node in nodes:
-        parts.append(_node_svg(node, x_min - pad, y_min - pad))
-    return _wrap(width, height, "".join(parts), width, height)
+        parts.append(_node_svg(node, x_min - pad, y_min - pad, palette))
+    return _wrap(width, height, "".join(parts), width, height, palette["edge"])
 
 
-def _wrap(width, height, body, _w=None, _h=None):
+def _wrap(width, height, body, _w=None, _h=None, edge="#4767e8"):
     return (
         '<svg xmlns="http://www.w3.org/2000/svg" '
         f'width="{width:.0f}" height="{height:.0f}" '
         f'viewBox="0 0 {width:.0f} {height:.0f}">'
         "<defs>"
         '<marker id="arrow" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto">'
-        '<path d="M0,0 L10,4 L0,8 z" fill="#3a6b9f"/></marker>'
+        f'<path d="M0,0 L10,4 L0,8 z" fill="{edge}"/></marker>'
         '<marker id="arrow-start" markerWidth="10" markerHeight="8" refX="1" refY="4" orient="auto" '
         'markerUnits="userSpaceOnUse">'
-        '<path d="M10,0 L0,4 L10,8 z" fill="#3a6b9f"/></marker>'
+        f'<path d="M10,0 L0,4 L10,8 z" fill="{edge}"/></marker>'
         "</defs>"
         f"{body}</svg>"
     )

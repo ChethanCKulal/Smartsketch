@@ -73,10 +73,10 @@ def empty_diagram(diagram_type="flowchart"):
 
 def default_style():
     return {
-        "fill": "#1e2a3a",
-        "border": "#7aa2c9",
+        "fill": "#101827",
+        "border": "#7d9bff",
         "borderWidth": 1.5,
-        "color": "#e8eef6",
+        "color": "#e9eefc",
         "font": "Segoe UI",
         "fontSize": 13,
         "fontStyle": "normal",

@@ -14,8 +14,10 @@
     "check": "npm run check:anchors && npm run check:shapes && npm run check:document && npm run check:code"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "@xyflow/react": "^12.6.0",
     "html-to-image": "^1.11.13",
+    "lucide-react": "^1.87.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "zustand": "^5.0.3"

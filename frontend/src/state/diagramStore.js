@@ -7,6 +7,7 @@ import {
   createPage,
   documentSnapshot,
   nextPageName,
+  pageHasContent,
   parseDocument,
   toFilePayload,
   uniquePageName,
@@ -20,6 +21,7 @@ import {
   undo as undoHistory,
 } from "../canvas/history/historyManager.js";
 import { ACTIONS } from "../canvas/commands/types.js";
+import { requestReplace } from "./replaceStore.js";
 import { safeFileName, saveDocumentFile } from "../utils/download.js";
 
 const initialDocument = createDocument("flowchart");
@@ -330,6 +332,15 @@ export const useDiagramStore = create((set, get) => ({
   },
 
   /**
+   * Mark a document snapshot as persisted. Used by cloud autosave after a
+   * successful write; passing the snapshot that was written keeps an edit made
+   * during the save marked as unsaved.
+   */
+  markSaved(snapshot = documentSnapshot(get().document)) {
+    set({ savedSnapshot: snapshot });
+  },
+
+  /**
    * Write the whole document to disk. Returns false if nothing was saved.
    *
    * `write` is the only side effect and is injectable so the save contract
@@ -416,8 +427,34 @@ export const useDiagramStore = create((set, get) => ({
     return parsed;
   },
 
-  /** Load one diagram into the active page (recognition, XML import). */
-  loadDiagram(diagram) {
-    return get().dispatch({ action: ACTIONS.LOAD_DIAGRAM, payload: { diagram } });
+  /**
+   * Load one diagram into the active page (text-to-diagram, recognition, XML
+   * import). Loading replaces everything already on the page, so an occupied
+   * page is never overwritten without an explicit confirmation.
+   *
+   * `after` runs once the diagram has actually been loaded, including after a
+   * confirmed replacement; the caller's dialog then closes on the real result.
+   */
+  loadDiagram(diagram, { after, confirmed = false } = {}) {
+    const apply = () => {
+      const result = get().dispatch({ action: ACTIONS.LOAD_DIAGRAM, payload: { diagram } });
+      after?.(result);
+      return result;
+    };
+
+    const page = activePage(get().document);
+    // `confirmed` is for a caller that has already asked (validation's own
+    // "apply corrections" dialog); everything else asks here.
+    if (!confirmed && pageHasContent(page)) {
+      requestReplace({
+        title: "Replace existing diagram?",
+        message:
+          "The current canvas contains an existing diagram. Generating a new diagram will replace the current content. Do you want to continue?",
+        confirmLabel: "Replace diagram",
+        apply,
+      });
+      return { ok: false, pending: true };
+    }
+    return apply();
   },
 }));
