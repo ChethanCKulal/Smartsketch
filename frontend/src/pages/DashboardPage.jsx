@@ -5,6 +5,7 @@ import { useUiStore } from "../state/uiStore";
 import { navigate } from "../routing/router";
 import {
   createProject,
+  deleteDiagram,
   deleteProject,
   duplicateProject,
   listProjects,
@@ -76,6 +77,7 @@ function shortGlyph(id) {
 export default function DashboardPage() {
   const user = useAuthStore((s) => s.user);
   const signOut = useAuthStore((s) => s.signOut);
+  const updateFullName = useAuthStore((s) => s.updateFullName);
   const theme = useUiStore((s) => s.theme);
   const toggleTheme = useUiStore((s) => s.toggleTheme);
 
@@ -88,8 +90,10 @@ export default function DashboardPage() {
   const [view, setView] = useState(() => readPref(VIEW_KEY, "grid"));
   const [dialog, setDialog] = useState(null); // { kind, project? }
   const [pendingDelete, setPendingDelete] = useState(null);
+  const [pendingPageDelete, setPendingPageDelete] = useState(null);
   const [busy, setBusy] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [profileDialogOpen, setProfileDialogOpen] = useState(false);
   const profileRef = useRef(null);
 
   const load = async () => {
@@ -214,6 +218,24 @@ export default function DashboardPage() {
     }
   };
 
+  const handleDeletePage = async () => {
+    if (!pendingPageDelete) return;
+    setBusy(true);
+    setActionError("");
+    try {
+      await deleteDiagram(pendingPageDelete.project.id, pendingPageDelete.page.id);
+      setProjects((list) => list.map((item) => item.id === pendingPageDelete.project.id
+        ? { ...item, diagrams: item.diagrams.filter((page) => page.id !== pendingPageDelete.page.id), pageCount: item.pageCount - 1 }
+        : item
+      ));
+      setPendingPageDelete(null);
+    } catch (err) {
+      setActionError(err.message || "Could not delete the page.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const firstName = (user?.name || "").split(/\s+/)[0] || "there";
   const searchActive = Boolean(query.trim());
 
@@ -272,6 +294,16 @@ export default function DashboardPage() {
                     <strong>{user?.name}</strong>
                     <span>{user?.email}</span>
                   </div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setProfileOpen(false);
+                      setProfileDialogOpen(true);
+                    }}
+                  >
+                    Edit profile
+                  </button>
                   <button
                     type="button"
                     role="menuitem"
@@ -361,6 +393,7 @@ export default function DashboardPage() {
                       onRename={(item) => setDialog({ kind: "rename", project: item })}
                       onDuplicate={(item) => setDialog({ kind: "duplicate", project: item })}
                       onDelete={setPendingDelete}
+                      onDeletePage={(project, page) => setPendingPageDelete({ project, page })}
                     />
                   ))}
                 </div>
@@ -418,6 +451,7 @@ export default function DashboardPage() {
                       onRename={(item) => setDialog({ kind: "rename", project: item })}
                       onDuplicate={(item) => setDialog({ kind: "duplicate", project: item })}
                       onDelete={setPendingDelete}
+                      onDeletePage={(project, page) => setPendingPageDelete({ project, page })}
                     />
                   ))}
                 </div>
@@ -482,11 +516,72 @@ export default function DashboardPage() {
           are removed. This cannot be undone.
         </p>
       </ConfirmDialog>
+      <PageDeleteDialog
+        pending={pendingPageDelete}
+        busy={busy}
+        onCancel={() => setPendingPageDelete(null)}
+        onConfirm={handleDeletePage}
+      />
+      <EditProfileDialog
+        open={profileDialogOpen}
+        user={user}
+        onSave={updateFullName}
+        onClose={() => setProfileDialogOpen(false)}
+      />
     </div>
   );
 }
 
-function ProjectCard({ project, view, onOpen, onRename, onDuplicate, onDelete }) {
+function EditProfileDialog({ open, user, onSave, onClose }) {
+  const [name, setName] = useState(user?.name || "");
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setName(user?.name || "");
+      setError("");
+      setSaved("");
+    }
+  }, [open, user?.name]);
+
+  if (!open) return null;
+
+  const submit = async (event) => {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    setSaved("");
+    const result = await onSave(name);
+    if (!result?.ok) setError(result?.error || "Could not update your profile.");
+    else setSaved("Profile updated successfully.");
+    setBusy(false);
+  };
+
+  return (
+    <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+      <form className="modal modal-narrow" role="dialog" aria-modal="true" aria-labelledby="profile-title" onSubmit={submit}>
+        <h2 id="profile-title">Edit profile</h2>
+        <p className="profile-dialog-help">Update the display name shown across your SmartSketch workspace.</p>
+        <label className="dialog-field">Display name
+          <input value={name} onChange={(event) => setName(event.target.value)} autoFocus maxLength={80} />
+        </label>
+        <label className="dialog-field">Email
+          <input value={user?.email || ""} readOnly />
+        </label>
+        {error ? <p className="dialog-error" role="alert">{error}</p> : null}
+        {saved ? <p className="dialog-success" role="status">{saved}</p> : null}
+        <div className="modal-actions">
+          <button type="button" className="btn-ghost" onClick={onClose}>Cancel</button>
+          <button type="submit" className="btn-primary" disabled={busy}>{busy ? "Saving…" : "Save changes"}</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function ProjectCard({ project, view, onOpen, onRename, onDuplicate, onDelete, onDeletePage }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
 
@@ -555,6 +650,15 @@ function ProjectCard({ project, view, onOpen, onRename, onDuplicate, onDelete })
             <button
               type="button"
               role="menuitem"
+              disabled={project.pageCount <= 1}
+              title={project.pageCount <= 1 ? "A project needs at least one page" : "Delete a page from this project"}
+              onClick={() => { setMenuOpen(false); onDeletePage(project, project.diagrams[0]); }}
+            >
+              Delete a page…
+            </button>
+            <button
+              type="button"
+              role="menuitem"
               className="danger"
               onClick={() => { setMenuOpen(false); onDelete(project); }}
             >
@@ -564,6 +668,40 @@ function ProjectCard({ project, view, onOpen, onRename, onDuplicate, onDelete })
         ) : null}
       </div>
     </article>
+  );
+}
+
+function PageDeleteDialog({ pending, busy, onCancel, onConfirm }) {
+  const [pageId, setPageId] = useState("");
+
+  useEffect(() => {
+    setPageId(pending?.project?.diagrams?.[0]?.id || "");
+  }, [pending]);
+
+  if (!pending) return null;
+  const page = pending.project.diagrams.find((item) => item.id === pageId) || pending.project.diagrams[0];
+
+  return (
+    <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onCancel()}>
+      <div className="modal modal-narrow" role="dialog" aria-modal="true" aria-labelledby="page-delete-title">
+        <h2 id="page-delete-title">Delete a page?</h2>
+        <div className="db-dialog-body">
+          <p className="profile-dialog-help">Choose a page to remove from “{pending.project.name}”. The project must keep at least one page.</p>
+          <label className="db-field">
+            Page
+            <select value={pageId} onChange={(event) => setPageId(event.target.value)}>
+              {pending.project.diagrams.map((item) => <option key={item.id} value={item.id}>{item.diagram_name || "Untitled page"}</option>)}
+            </select>
+          </label>
+        </div>
+        <div className="modal-actions">
+          <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
+          <button type="button" className="btn-primary danger" disabled={busy || pending.project.pageCount <= 1} onClick={onConfirm}>
+            {busy ? "Deleting…" : `Delete ${page?.diagram_name || "page"}`}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 

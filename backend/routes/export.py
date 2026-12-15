@@ -1,5 +1,6 @@
 import io
 import os
+import re
 
 from flask import Blueprint, jsonify, request, send_file
 
@@ -34,7 +35,10 @@ def export_svg():
     # Export can keep the dark canvas theme or a light / transparent ground.
     theme = body.get("theme") if body.get("theme") in ("dark", "light") else "light"
     transparent = bool(body.get("transparent"))
-    svg = diagram_to_svg(cleaned, theme=theme, transparent=transparent)
+    background = body.get("background")
+    if not isinstance(background, str) or not (background == "transparent" or re.fullmatch(r"#[0-9a-fA-F]{6}", background)):
+        background = None
+    svg = diagram_to_svg(cleaned, theme=theme, transparent=transparent, background=background)
     return send_file(
         io.BytesIO(svg.encode("utf-8")),
         mimetype="image/svg+xml",

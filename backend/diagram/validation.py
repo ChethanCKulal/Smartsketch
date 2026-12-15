@@ -226,6 +226,82 @@ def validate_diagram_report(data):
                 _issue("self_loop", f"Edge “{edge_id or index + 1}” connects a node to itself.", edgeId=edge_id)
             )
 
+    # --- DFD semantics -----------------------------------------------------
+    # DFD text generation uses canonical edges for flows. Keep incomplete
+    # processes editable (warnings), but report notation-invalid connections.
+    if diagram_type == "dfd":
+        dfd_participants = {"externalEntity", "dfdProcess", "dataStore"}
+        dfd_degree = {node_id: {"in": 0, "out": 0} for node_id in node_map}
+        seen_flows = set()
+        for edge in edges:
+            if not isinstance(edge, dict):
+                continue
+            source, target = edge.get("source"), edge.get("target")
+            source_node, target_node = node_map.get(source), node_map.get(target)
+            if not source_node or not target_node:
+                continue
+            source_type, target_type = source_node.get("type"), target_node.get("type")
+            if source_type not in dfd_participants or target_type not in dfd_participants:
+                errors.append(_issue(
+                    "dfd_invalid_flow_endpoint",
+                    f"DFD flow â€œ{edge.get('id') or 'unnamed'}â€ must connect an external entity, process, or data store.",
+                    edgeId=edge.get("id"),
+                ))
+            if {source_type, target_type} == {"externalEntity", "dataStore"} or source_type == target_type == "dataStore":
+                errors.append(_issue(
+                    "dfd_forbidden_connection",
+                    f"DFD flow â€œ{edge.get('id') or 'unnamed'}â€ connects components that cannot exchange data directly.",
+                    edgeId=edge.get("id"),
+                ))
+            if not str(edge.get("label") or "").strip():
+                warnings.append(_issue(
+                    "dfd_unlabeled_flow",
+                    f"DFD flow â€œ{edge.get('id') or 'unnamed'}â€ has no meaningful data label.",
+                    edgeId=edge.get("id"),
+                ))
+            if source == target:
+                warnings.append(_issue(
+                    "dfd_self_loop",
+                    f"DFD flow â€œ{edge.get('id') or 'unnamed'}â€ is a self-loop and should be reviewed.",
+                    edgeId=edge.get("id"),
+                ))
+            flow_key = (source, target, str(edge.get("label") or "").strip().lower())
+            if flow_key in seen_flows:
+                warnings.append(_issue(
+                    "dfd_duplicate_flow",
+                    f"DFD flow â€œ{edge.get('id') or 'unnamed'}â€ duplicates an identical flow.",
+                    edgeId=edge.get("id"),
+                ))
+            seen_flows.add(flow_key)
+            if source in dfd_degree:
+                dfd_degree[source]["out"] += 1
+            if target in dfd_degree:
+                dfd_degree[target]["in"] += 1
+
+        for node_id, node in node_map.items():
+            if node.get("type") not in dfd_participants:
+                continue
+            degree_info = dfd_degree[node_id]
+            if degree_info["in"] == 0 and degree_info["out"] == 0:
+                warnings.append(_issue(
+                    "dfd_isolated_component",
+                    f"DFD component â€œ{node.get('label') or node_id}â€ is isolated and has no data flows.",
+                    nodeId=node_id,
+                ))
+            if node.get("type") == "dfdProcess":
+                if degree_info["in"] == 0:
+                    warnings.append(_issue(
+                        "dfd_process_no_input",
+                        f"Process â€œ{node.get('label') or node_id}â€ has no incoming data flow.",
+                        nodeId=node_id,
+                    ))
+                if degree_info["out"] == 0:
+                    warnings.append(_issue(
+                        "dfd_process_no_output",
+                        f"Process â€œ{node.get('label') or node_id}â€ has no outgoing data flow.",
+                        nodeId=node_id,
+                    ))
+
     # --- structure warnings -------------------------------------------------
     degree = {node_id: 0 for node_id in node_map}
     neighbours = {node_id: set() for node_id in node_map}

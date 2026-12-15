@@ -1,15 +1,8 @@
-"""Deterministic text-to-DFD generation.
+"""Deterministic natural-language to DFD generation.
 
-Only what a sentence states becomes a DFD element:
-
-* an external entity is whoever submits, receives or requests something;
-* a process is a system action ("validates the details", "calculates the total");
-* a data store exists only when storage is described ("stores … in the … database");
-* a data flow is the data named in the sentence, from its stated source to its
-  stated destination.
-
-A flow is never invented to join two shapes the description left apart, and a
-clause that cannot be read is reported instead of being turned into a bubble.
+The parser stays conservative: it creates a shape only when the sentence
+identifies an actor/system, an action, a store, or an information transfer.
+Ambiguous clauses become warnings instead of invented connections.
 """
 
 import re
@@ -26,62 +19,67 @@ from .text_common import (
     unique,
 )
 
-STORE_RE = re.compile(
-    r"^(?P<subj>.+?)\s+(?:stores?|saves?|records?|persists?|logs?|writes?)\s+"
-    r"(?P<data>.+?)\s+(?:in|into|inside|within|to)\s+(?:the\s+)?(?P<store>.+)$",
-    re.I,
+STORE_WRITE_RE = re.compile(
+    r"^(?P<subj>.+?)\s+(?P<verb>stores?|saves?|records?|persists?|logs?|writes?)\s+"
+    r"(?P<data>.+?)\s+(?:in|into|inside|within|to)\s+(?:the\s+)?(?P<store>.+)$", re.I
+)
+STORE_READ_RE = re.compile(
+    r"^(?P<subj>.+?)\s+(?P<verb>retrieves?|reads?|fetches?|loads?|gets?|checks?|searches?|matches?)\s+"
+    r"(?P<data>.+?)\s+(?:from|in)\s+(?:the\s+)?(?P<store>.+)$", re.I
+)
+STORE_UPDATE_RE = re.compile(
+    r"^(?P<subj>.+?)\s+(?P<verb>updates?|modifies?)\s+(?:the\s+)?"
+    r"(?P<store>.+?(?:database|repository|archive|store|file))$", re.I
 )
 TRANSFER_RE = re.compile(
-    r"^(?P<src>.+?)\s+(?:submits?|sends?|enters?|provides?|supplies?|gives?|"
-    r"passes?|forwards?|transmits?|uploads?|delivers?|posts?)\s+"
-    r"(?P<data>.+?)\s+(?:to|into)\s+(?:the\s+)?(?P<dst>.+)$",
-    re.I,
+    r"^(?P<src>.+?)\s+(?P<verb>submits?|sends?|enters?|provides?|supplies?|gives?|"
+    r"passes?|forwards?|transmits?|uploads?|delivers?|posts?|returns?)\s+"
+    r"(?P<data>.+?)\s+(?:to|into)\s+(?:the\s+)?(?P<dst>.+)$", re.I
+)
+PASSIVE_TRANSFER_RE = re.compile(
+    r"^(?P<data>.+?)\s+(?:is|are|was|were)\s+"
+    r"(?:submitted|sent|provided|supplied|given|passed|forwarded|transmitted|uploaded|delivered|posted|returned)\s+"
+    r"by\s+(?P<src>.+?)\s+to\s+(?:the\s+)?(?P<dst>.+)$", re.I
+)
+RECEIVE_RE = re.compile(
+    r"^(?P<dst>.+?)\s+(?:receives?|gets?|accepts?)\s+(?P<data>.+?)\s+"
+    r"from\s+(?:the\s+)?(?P<src>.+)$", re.I
 )
 
 SYSTEM_SUBJECTS = {
     "system", "application", "program", "software", "app", "process", "module",
-    "service", "server", "platform", "it", "backend", "gateway",
+    "service", "server", "platform", "backend", "gateway",
 }
-ACTOR_WORDS = {
+EXTERNAL_WORDS = {
     "customer", "student", "user", "admin", "administrator", "teacher", "bank",
     "employee", "manager", "supplier", "vendor", "doctor", "patient", "clerk",
     "agent", "staff", "member", "buyer", "seller", "client", "guest", "operator",
-    "government", "department", "company", "payment", "external",
+    "government", "department", "company", "external", "gateway",
 }
+STORE_WORDS = {"database", "repository", "archive", "store", "file"}
 KNOWN_VERBS = {
-    "validate", "authenticate", "check", "calculate", "compute", "process",
-    "generate", "verify", "update", "retrieve", "store", "save", "send",
-    "receive", "create", "read", "delete", "record", "log", "register",
-    "authorize", "encrypt", "submit", "capture", "display", "show", "return",
-    "forward", "notify", "confirm", "assign", "fetch", "load", "search",
-    "match", "compare", "approve", "reject", "issue", "print", "track",
-    "schedule", "transfer", "deduct", "credit", "debit", "pay", "charge",
+    "validate", "authenticate", "check", "calculate", "compute", "process", "generate",
+    "verify", "update", "modify", "retrieve", "store", "save", "send", "receive",
+    "create", "read", "delete", "record", "log", "register", "authorize", "encrypt",
+    "submit", "capture", "display", "show", "return", "forward", "notify", "confirm",
+    "assign", "fetch", "load", "search", "match", "compare", "approve", "reject",
+    "issue", "print", "track", "schedule", "transfer", "deduct", "credit", "debit",
+    "pay", "charge", "accept",
 }
 IRREGULAR = {"sends": "send", "has": "have", "does": "do", "goes": "go"}
-
-# "… validates the details and stores them …" holds two system actions; the
-# second half inherits the subject the sentence already named.
-CONJUNCTION_RE = re.compile(
-    r",\s*and\s+|\s+and\s+(?=(?:stores?|saves?|records?|sends?|validates?|checks?|"
-    r"calculates?|updates?|retrieves?|creates?|generates?|processes?|verifies?|"
-    r"authenticates?|logs?|writes?)\b)",
-    re.I,
+ACTION_WORDS = sorted(
+    KNOWN_VERBS
+    | {
+        "stores", "saves", "records", "retrieves", "reads", "fetches", "updates", "receives",
+        "sends", "validates", "checks", "calculates", "computes", "processes", "generates",
+        "verifies", "authenticates", "creates", "logs", "writes", "searches", "matches",
+        "compares", "approves", "rejects", "issues", "prints", "tracks", "schedules",
+        "transfers", "deducts", "credits", "debits", "pays", "charges", "accepts",
+    },
+    key=len,
+    reverse=True,
 )
-SECOND_ACTION_RE = re.compile(
-    r"^(?:stores?|saves?|records?|sends?|validates?|checks?|calculates?|updates?|"
-    r"retrieves?|creates?|generates?|processes?|verifies?|authenticates?|logs?|writes?)\b",
-    re.I,
-)
-
-
-def _expand_clause(clause):
-    parts = [part.strip(" .,;:") for part in CONJUNCTION_RE.split(clause) if part.strip(" .,;:")]
-    expanded = []
-    for part in parts:
-        if SECOND_ACTION_RE.match(part):
-            part = f"The system {part}"
-        expanded.append(part)
-    return expanded
+ACTION_LOOKAHEAD = r"(?:" + "|".join(re.escape(word) for word in ACTION_WORDS) + r")"
 
 
 def _base_verb(verb):
@@ -99,20 +97,49 @@ def _base_verb(verb):
     return word
 
 
-def _is_actor(label):
-    words = {word.lower() for word in re.split(r"[^A-Za-z]+", label) if word}
-    return bool(words & ACTOR_WORDS)
+def _words(label):
+    return {word.lower() for word in re.split(r"[^A-Za-z]+", str(label or "")) if word}
 
 
 def _is_system(label):
-    words = {word.lower() for word in re.split(r"[^A-Za-z]+", label) if word}
-    return bool(words & SYSTEM_SUBJECTS)
+    words = _words(label)
+    return bool(words & SYSTEM_SUBJECTS) or str(label or "").strip().lower() in {"it", "this"}
+
+
+def _is_external(label):
+    return bool(_words(label) & EXTERNAL_WORDS) and not _is_system(label)
+
+
+def _is_process_subject(label):
+    text = str(label or "").strip().lower()
+    return _is_system(text) or text.endswith(" process") or text.startswith("the process")
 
 
 def _data_label(raw):
     text = re.sub(r"^(?:the|a|an|their|his|her|its|all)\s+", "", str(raw or "").strip(), flags=re.I)
-    text = re.sub(r"\bdetails?\b", "details", text, flags=re.I)
     return titleize(text.strip(" .,;:"))
+
+
+def _clean_store(raw):
+    return clean_name(raw, max_words=4, singular=False)
+
+
+def _split_actions(clause):
+    """Split comma/and-separated actions while retaining the original subject."""
+    pattern = re.compile(
+        rf",\s*(?=(?:{ACTION_LOOKAHEAD})\b)|\s+and\s+(?=(?:{ACTION_LOOKAHEAD})\b)", re.I
+    )
+    parts = [part.strip(" .,;:") for part in pattern.split(clause) if part.strip(" .,;:")]
+    if len(parts) <= 1:
+        return parts
+    first_words = parts[0].split()
+    subject = []
+    for word in first_words:
+        if _base_verb(re.sub(r"[^A-Za-z]", "", word)) in KNOWN_VERBS:
+            break
+        subject.append(word)
+    prefix = " ".join(subject).strip()
+    return [parts[0]] + [f"{prefix} {part}".strip() if prefix else part for part in parts[1:]]
 
 
 class DfdModel:
@@ -135,21 +162,35 @@ class DfdModel:
             self.counts[node_type] += 1
         return self.nodes[key]["id"]
 
+    def resolve(self, raw_label, role="process"):
+        label = str(raw_label or "").strip()
+        if _is_system(label) and label.lower() in {"system", "it", "this"} and self.current:
+            return self.current
+        if role == "external" or _is_external(label):
+            return self.node("externalEntity", label)
+        return self.node("dfdProcess", label)
+
     def flow(self, source, target, label):
-        if not source or not target or source == target:
+        label = _data_label(label)
+        if not source or not target:
             return None
-        existing = next(
-            (edge for edge in self.edges if edge["source"] == source and edge["target"] == target),
+        if source == target:
+            self.warnings.append("A self-loop was skipped because a flow must connect two different components.")
+            return None
+        duplicate = next(
+            (
+                edge
+                for edge in self.edges
+                if edge["source"] == source
+                and edge["target"] == target
+                and edge["label"].lower() == label.lower()
+            ),
             None,
         )
-        if existing:
-            if label and not existing["label"]:
-                existing["label"] = label
-            elif label and existing["label"].lower() != label.lower():
-                existing["label"] = f"{existing['label']}, {label}"
-            return existing
+        if duplicate:
+            return duplicate
         edge = make_edge(
-            unique(f"flow_{slug(source)}_{slug(target)}", self.used),
+            unique(f"flow_{slug(source)}_{slug(target)}_{slug(label)}", self.used),
             source,
             target,
             label,
@@ -159,67 +200,111 @@ class DfdModel:
         return edge
 
 
-def _handle_store(model, clause):
-    match = STORE_RE.match(clause)
+def _is_process_node(model, node_id):
+    return any(node["id"] == node_id and node["type"] == "dfdProcess" for node in model.nodes.values())
+
+
+def _handle_store_write(model, clause):
+    match = STORE_WRITE_RE.match(clause)
     if not match:
         return False
     data = _data_label(match.group("data"))
-    store_label = clean_name(match.group("store"), max_words=4, singular=False)
-    if not data or not store_label:
-        model.warnings.append(f"Could not read the stored data and its store from “{clause}”.")
+    store = _clean_store(match.group("store"))
+    if not data or not store:
+        model.warnings.append(f"Could not identify the data and data store in \"{clause}\".")
         return True
-    process_label = titleize(f"Store {data}")
-    process = model.node("dfdProcess", process_label)
-    if model.current and model.current != process:
+    process = model.node("dfdProcess", titleize(f"{_base_verb(match.group('verb'))} {data}"))
+    if model.current and model.current != process and _is_process_subject(match.group("subj")):
         model.flow(model.current, process, data)
     model.current = process
-    store = model.node("dataStore", store_label)
-    model.flow(process, store, data)
+    model.flow(process, model.node("dataStore", store), data)
     return True
+
+
+def _handle_store_read(model, clause):
+    match = STORE_READ_RE.match(clause)
+    if not match:
+        return False
+    data = _data_label(match.group("data"))
+    store = _clean_store(match.group("store"))
+    if not data or not store:
+        model.warnings.append(f"Could not identify the requested data and data store in \"{clause}\".")
+        return True
+    process = model.node("dfdProcess", titleize(f"{_base_verb(match.group('verb'))} {data}"))
+    model.flow(model.node("dataStore", store), process, data)
+    model.current = process
+    return True
+
+
+def _handle_store_update(model, clause):
+    match = STORE_UPDATE_RE.match(clause)
+    if not match:
+        return False
+    store = _clean_store(match.group("store"))
+    if not store:
+        return False
+    data = _data_label(" ".join(word for word in store.split() if word.lower() not in STORE_WORDS)) or store
+    process = model.node("dfdProcess", titleize(f"Update {data}"))
+    model.current = process
+    model.flow(process, model.node("dataStore", store), data)
+    return True
+
+
+def _transfer_end(model, raw, role):
+    text = str(raw or "").strip()
+    if _is_external(text):
+        return model.resolve(text, "external")
+    if _is_system(text) and text.lower() in {"system", "it", "this"} and model.current:
+        return model.current
+    return model.resolve(text, role)
 
 
 def _handle_transfer(model, clause):
     match = TRANSFER_RE.match(clause)
-    if not match:
+    passive = PASSIVE_TRANSFER_RE.match(clause)
+    receive = RECEIVE_RE.match(clause)
+    if passive:
+        data = _data_label(passive.group("data"))
+        source = _transfer_end(model, passive.group("src"), "external")
+        target = _transfer_end(model, passive.group("dst"), "process")
+    elif receive:
+        data = _data_label(receive.group("data"))
+        source = _transfer_end(model, receive.group("src"), "process")
+        target = _transfer_end(model, receive.group("dst"), "external" if _is_external(receive.group("dst")) else "process")
+    elif match:
+        data = _data_label(match.group("data"))
+        response_action = _is_process_subject(match.group("src")) and _is_external(match.group("dst"))
+        source = "" if response_action and not model.current and _is_system(match.group("src")) else _transfer_end(model, match.group("src"), "process")
+        target = _transfer_end(model, match.group("dst"), "external" if _is_external(match.group("dst")) else "process")
+    else:
         return False
-    src_raw = match.group("src").strip()
-    data = _data_label(match.group("data"))
-    dst_raw = match.group("dst").strip()
     if not data:
-        return False
-
-    if _is_system(src_raw) or src_raw.lower() in {"it"}:
-        source = model.current
-        if not source:
-            source = model.node("dfdProcess", "System")
-            model.current = source
-    else:
-        source = model.node("externalEntity", src_raw)
-
-    if _is_actor(dst_raw):
-        target = model.node("externalEntity", dst_raw)
-        destination_is_process = False
-    else:
-        target = model.node("dfdProcess", dst_raw)
-        destination_is_process = True
-
-    if not source or not target:
-        model.warnings.append(f"Could not read both ends of “{clause}”.")
+        model.warnings.append(f"Could not identify the information exchanged in \"{clause}\".")
         return True
+    if not source or not target:
+        model.warnings.append(f"Could not identify both ends of \"{clause}\".")
+        return True
+    # A system response is itself an observable process. Keep the existing
+    # process-to-process flow, then expose the response action before it reaches
+    # an external entity (for example: Validate -> Send Confirmation -> User).
+    if match and _is_process_subject(match.group("src")) and _is_external(match.group("dst")):
+        action = model.node("dfdProcess", titleize(f"{_base_verb(match.group('verb'))} {data}"))
+        if source != action:
+            model.flow(source, action, data)
+        source = action
+        model.current = action
     model.flow(source, target, data)
-    if destination_is_process:
+    if _is_process_node(model, target):
         model.current = target
     return True
 
 
 def _split_action(clause):
-    """Find the action verb in a clause: subject … verb object."""
     words = clause.split()
     for index, word in enumerate(words):
         if index == 0:
             continue
-        cleaned = re.sub(r"[^A-Za-z]", "", word)
-        base = _base_verb(cleaned)
+        base = _base_verb(re.sub(r"[^A-Za-z]", "", word))
         if base in KNOWN_VERBS:
             subject = " ".join(words[:index]).strip()
             obj = " ".join(words[index + 1:]).strip()
@@ -233,78 +318,61 @@ def _handle_process(model, clause):
     if not parts:
         return False
     subject, verb, obj_raw = parts
-    obj = re.sub(r"^(?:the|a|an|their|his|her|its)\s+", "", obj_raw, flags=re.I)
-    obj = obj.strip(" .,;:")
+    if not _is_process_subject(subject):
+        return False
+    obj = re.sub(r"^(?:the|a|an|their|his|her|its)\s+", "", obj_raw, flags=re.I).strip(" .,;:")
     if not obj:
         return False
-
-    label = titleize(f"{verb} {obj}")
-    process = model.node("dfdProcess", label)
+    process = model.node("dfdProcess", titleize(f"{verb} {obj}"))
     if not process:
         return False
-
-    data = "" if _is_actor(obj) else _data_label(obj)
     if model.current and model.current != process:
-        model.flow(model.current, process, data)
-        if not data:
-            model.warnings.append(
-                f"The flow into “{clean_name(label, 4, False)}” has no data name in the "
-                "description, so its connector is unlabelled."
-            )
+        model.flow(model.current, process, _data_label(obj))
     model.current = process
-    if _is_system(subject):
-        return True
     return True
 
 
 def _flow_warnings(model):
     node_lookup = {node["id"]: node for node in model.nodes.values()}
-    degree = {node_id: 0 for node_id in node_lookup}
+    degree = {node["id"]: 0 for node in model.nodes.values()}
     for edge in model.edges:
-        degree[edge["source"]] = degree.get(edge["source"], 0) + 1
-        degree[edge["target"]] = degree.get(edge["target"], 0) + 1
+        degree[edge["source"]] += 1
+        degree[edge["target"]] += 1
         if not edge["label"]:
             source = node_lookup.get(edge["source"], {}).get("label", edge["source"])
             target = node_lookup.get(edge["target"], {}).get("label", edge["target"])
-            model.warnings.append(
-                f"The flow from “{source}” to “{target}” has no data name."
-            )
+            model.warnings.append(f"The flow from \"{source}\" to \"{target}\" has no meaningful data label.")
     for node in model.nodes.values():
-        if degree.get(node["id"], 0) == 0:
-            kind = {
-                "externalEntity": "External entity",
-                "dfdProcess": "Process",
-                "dataStore": "Data store",
-            }[node["type"]]
-            model.warnings.append(
-                f"{kind} “{node['label']}” is not connected to any data flow."
-            )
+        if degree[node["id"]] == 0:
+            model.warnings.append(f"{node['type']} \"{node['label']}\" is isolated and has no data flows.")
+        if node["type"] == "dfdProcess":
+            if not any(edge["target"] == node["id"] for edge in model.edges):
+                model.warnings.append(f"Process \"{node['label']}\" has no incoming data flow.")
+            if not any(edge["source"] == node["id"] for edge in model.edges):
+                model.warnings.append(f"Process \"{node['label']}\" has no outgoing data flow.")
 
 
 def generate_dfd_diagram(text):
     model = DfdModel()
     for raw in clauses(text):
-        for clause in _expand_clause(raw.strip().strip(" .;:,")):
-            if not clause:
+        for clause in _split_actions(raw):
+            if _handle_store_write(model, clause):
                 continue
-            if _handle_store(model, clause):
+            if _handle_store_read(model, clause):
+                continue
+            if _handle_store_update(model, clause):
                 continue
             if _handle_transfer(model, clause):
                 continue
             if _handle_process(model, clause):
                 continue
             model.warnings.append(
-                f"Could not read “{clause}” as an external entity, process, data store "
-                "or data flow; nothing was generated from it."
+                f"Could not read \"{clause}\" as an external entity, process, data store or data flow; nothing was generated from it."
             )
 
     if not model.nodes:
         return finalize(
-            "dfd",
-            [],
-            [],
-            name="Generated data flow diagram",
-            summary="",
+            "dfd", [], [], name="Generated data flow diagram", summary="",
             warnings=model.warnings or ["No data flow elements could be read from the description."],
             stats={},
         )
@@ -312,24 +380,17 @@ def generate_dfd_diagram(text):
     _flow_warnings(model)
     nodes = list(model.nodes.values())
     layered_rel(nodes, model.edges)
-
     details = [
-        f"{model.counts['externalEntity']} external "
-        f"entit{'ies' if model.counts['externalEntity'] != 1 else 'y'}",
+        f"{model.counts['externalEntity']} external entit{'y' if model.counts['externalEntity'] == 1 else 'ies'}",
         f"{model.counts['dfdProcess']} process{'es' if model.counts['dfdProcess'] != 1 else ''}",
         f"{model.counts['dataStore']} data store{'' if model.counts['dataStore'] == 1 else 's'}",
         f"{len(model.edges)} data flow{'' if len(model.edges) == 1 else 's'}",
     ]
     return finalize(
-        "dfd",
-        nodes,
-        model.edges,
-        name="Generated data flow diagram",
+        "dfd", nodes, model.edges, name="Generated data flow diagram",
         summary=(
-            f"Generated {model.counts['dfdProcess']} process"
-            f"{'es' if model.counts['dfdProcess'] != 1 else ''}, "
-            f"{model.counts['dataStore']} data store"
-            f"{'' if model.counts['dataStore'] == 1 else 's'} and "
+            f"Generated {model.counts['dfdProcess']} process{'es' if model.counts['dfdProcess'] != 1 else ''}, "
+            f"{model.counts['dataStore']} data store{'' if model.counts['dataStore'] == 1 else 's'} and "
             f"{len(model.edges)} data flow{'' if len(model.edges) == 1 else 's'}."
         ),
         warnings=model.warnings,

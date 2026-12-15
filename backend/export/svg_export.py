@@ -301,13 +301,13 @@ def _node_svg(node, ox, oy, palette):
     return "".join(parts)
 
 
-def diagram_to_svg(diagram, theme="light", transparent=False) -> str:
+def diagram_to_svg(diagram, theme="light", transparent=False, background=None) -> str:
     palette = _THEMES.get(theme, _THEMES["light"])
-    background = "" if transparent else palette["background"]
+    background = "" if transparent or background == "transparent" else (background or palette["background"])
     nodes = diagram.get("nodes") or []
     edges = diagram.get("edges") or []
     if not nodes:
-        fill = "none" if transparent else palette["background"]
+        fill = "none" if transparent or background == "transparent" else (background or palette["background"])
         return _wrap(
             800,
             500,

@@ -9,6 +9,7 @@ import { useAuthStore } from "./state/authStore";
 import { useDiagramStore } from "./state/diagramStore";
 import { documentSnapshot } from "./schema/document";
 import { DIAGRAM_TYPES } from "./schema/canonical";
+import { templateById, templateDiagram } from "./templates/templates";
 import "./pages/dashboard.css";
 
 /**
@@ -29,18 +30,36 @@ import "./pages/dashboard.css";
 function prepareEditor(query) {
   const wantsNew = query.new === "1";
   const type = DIAGRAM_TYPES.find((t) => t.id === query.type)?.id;
-  if (!wantsNew && !type) return;
+  const template = query.template ? templateById(query.template) : null;
+  if (!wantsNew && !type && !template) return;
 
   const store = useDiagramStore.getState();
   const dirty = documentSnapshot(store.document) !== store.savedSnapshot;
-  if (dirty) {
+  // A template is an explicit selection and must replace stale editor state;
+  // ordinary "new" navigation still protects unsaved work.
+  if (dirty && !template) {
     store.setStatus(
       `Kept your unsaved “${store.document.name}”. Use New for a fresh ${type || "diagram"}.`,
       "warn"
     );
     return;
   }
-  store.newDocument(type || store.diagram.diagram_type || "flowchart");
+  store.newDocument(template?.type || type || store.diagram.diagram_type || "flowchart");
+  if (template) {
+    const diagram = templateDiagram(query.template);
+    const loaded = store.loadDiagram(diagram, { confirmed: true });
+    if (loaded?.ok) {
+      const page = useDiagramStore.getState().document.pages[0];
+      const renamedDocument = {
+        ...useDiagramStore.getState().document,
+        name: template.title,
+        pages: useDiagramStore.getState().document.pages.map((item) =>
+          item.id === page.id ? { ...item, name: template.pageName } : item
+        ),
+      };
+      useDiagramStore.setState({ document: renamedDocument, diagram: loaded.diagram });
+    }
+  }
 }
 
 function projectIdFrom(path) {

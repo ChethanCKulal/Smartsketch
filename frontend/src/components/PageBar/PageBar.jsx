@@ -35,11 +35,13 @@ export default function PageBar({ onNotice }) {
   const single = pages.length <= 1;
 
   useEffect(() => {
-    if (renaming && renameRef.current) {
+    if (renaming?.id && renameRef.current) {
       renameRef.current.focus();
       renameRef.current.select();
     }
-  }, [renaming]);
+  // Do not depend on `renaming.value`: doing so would select the entire input
+  // again after every keystroke and makes the next character replace the first.
+  }, [renaming?.id]);
 
   // Keep the active tab in view when the page changes from elsewhere.
   useEffect(() => {

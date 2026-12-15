@@ -22,6 +22,7 @@ import { ACTIONS } from "../../canvas/commands/types";
 import { useDiagramStore } from "../../state/diagramStore";
 import { CANVAS_BACKGROUNDS, useUiStore } from "../../state/uiStore";
 import { exportPng, exportSvg, openJsonFile } from "../Export/exportDiagram";
+import ExportDialog from "../Export/ExportDialog";
 import { useProjectStore } from "../../state/projectStore";
 
 /**
@@ -53,8 +54,9 @@ export default function Toolbar({
   const saveNow = useProjectStore((s) => s.saveNow);
 
   const [fileOpen, setFileOpen] = useState(false);
-  const [exportOpen, setExportOpen] = useState(false);
+  const [exportOpen] = useState(false);
   const [canvasOpen, setCanvasOpen] = useState(false);
+  const [customExportOpen, setCustomExportOpen] = useState(false);
   const [title, setTitle] = useState(doc.name);
   const fileRef = useRef(null);
   const menuRef = useRef(null);
@@ -63,17 +65,15 @@ export default function Toolbar({
 
   // One outside click closes whichever popover is open.
   useEffect(() => {
-    if (!fileOpen && !exportOpen && !canvasOpen) return undefined;
+    if (!fileOpen && !canvasOpen) return undefined;
     const onDown = (event) => {
       if (menuRef.current?.contains(event.target)) return;
       setFileOpen(false);
-      setExportOpen(false);
       setCanvasOpen(false);
     };
     const onKey = (event) => {
       if (event.key !== "Escape") return;
       setFileOpen(false);
-      setExportOpen(false);
       setCanvasOpen(false);
     };
     window.addEventListener("mousedown", onDown);
@@ -82,11 +82,10 @@ export default function Toolbar({
       window.removeEventListener("mousedown", onDown);
       window.removeEventListener("keydown", onKey);
     };
-  }, [fileOpen, exportOpen, canvasOpen]);
+  }, [fileOpen, canvasOpen]);
 
   const closeMenus = () => {
     setFileOpen(false);
-    setExportOpen(false);
     setCanvasOpen(false);
   };
 
@@ -125,7 +124,6 @@ export default function Toolbar({
             title="Document actions"
             onClick={() => {
               setFileOpen((open) => !open);
-              setExportOpen(false);
               setCanvasOpen(false);
             }}
           >
@@ -248,7 +246,6 @@ export default function Toolbar({
             onClick={() => {
               setCanvasOpen((open) => !open);
               setFileOpen(false);
-              setExportOpen(false);
             }}
           >
             <Palette size={17} aria-hidden="true" />
@@ -305,9 +302,8 @@ export default function Toolbar({
             aria-haspopup="menu"
             aria-expanded={exportOpen}
             onClick={() => {
-              setExportOpen((open) => !open);
-              setFileOpen(false);
-              setCanvasOpen(false);
+              closeMenus();
+              setCustomExportOpen(true);
             }}
           >
             <Download size={16} aria-hidden="true" />
@@ -316,6 +312,18 @@ export default function Toolbar({
           </button>
           {exportOpen && (
             <div className="tb-menu export-pop" role="menu">
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  closeMenus();
+                  setCustomExportOpen(true);
+                }}
+              >
+                <Download size={16} aria-hidden="true" />
+                Custom export…
+              </button>
+              <div className="pop-divider" role="separator" />
               <div className="pop-title">Dark canvas</div>
               <button
                 type="button"
@@ -368,6 +376,7 @@ export default function Toolbar({
           )}
         </div>
       </div>
+      <ExportDialog open={customExportOpen} onClose={() => setCustomExportOpen(false)} />
     </header>
   );
 }

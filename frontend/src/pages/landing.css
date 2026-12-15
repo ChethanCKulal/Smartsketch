@@ -313,7 +313,7 @@
 .lp-card-cta svg { transition: transform 180ms ease; }
 .lp-category-card:hover .lp-card-cta svg { transform: translateX(3px); }
 
-.lp-feature-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(268px, 1fr)); gap: 18px; }
+.lp-feature-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; align-items: stretch; }
 .lp-feature-card {
   padding: 20px;
   border: 1px solid var(--border);
@@ -632,6 +632,7 @@
   .lp-footer-bottom { padding: 14px 20px 24px; }
   .lp-cta { padding: 0 20px; margin-bottom: 52px; }
   .lp-cta-inner { padding: 24px; }
+  .lp-feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 560px) {
@@ -641,4 +642,5 @@
   .lp-footer-inner { grid-template-columns: 1fr; gap: 24px; }
   .lp-auth-card { padding: 22px; }
   .lp-auth-main { padding: 24px 16px 48px; }
+  .lp-feature-grid { grid-template-columns: minmax(0, 1fr); }
 }

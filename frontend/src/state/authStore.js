@@ -279,7 +279,20 @@ export const useAuthStore = create((set, get) => ({
         const { error } = await supabase.from("profiles").upsert({ id: userId, full_name: name });
         if (error) return { ok: false, error: friendlyAuthError(error) };
       }
-      await supabase.auth.updateUser({ data: { full_name: name } });
+      const { error } = await supabase.auth.updateUser({ data: { full_name: name } });
+      if (error) return { ok: false, error: friendlyAuthError(error) };
+    } else {
+      const current = get().user;
+      const users = read(USERS_KEY, []);
+      if (current?.email) {
+        write(
+          USERS_KEY,
+          users.map((record) =>
+            record.email === current.email ? { ...record, name, initials: initialsFor(name, current.email) } : record
+          )
+        );
+      }
+      write(SESSION_KEY, { ...(current || {}), name, initials: initialsFor(name, current?.email) });
     }
     set({ user: { ...(get().user || {}), name, initials: initialsFor(name, get().user?.email) } });
     return { ok: true };

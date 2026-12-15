@@ -1,0 +1,9 @@
+@startuml
+class Customer {
+  id: int
+}
+class Order {
+  total: decimal
+}
+Customer "1" --> "many" Order
+@enduml

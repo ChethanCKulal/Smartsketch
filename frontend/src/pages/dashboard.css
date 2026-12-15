@@ -101,6 +101,7 @@
 }
 .db-menu button:hover { background: var(--hover); color: var(--text); }
 .db-menu button.danger { color: var(--danger); }
+.db-menu button:disabled { opacity: 0.45; cursor: not-allowed; }
 .db-menu-profile { min-width: 236px; }
 .db-profile-info {
   display: flex;
@@ -329,6 +330,10 @@
   justify-content: flex-end;
   gap: 6px;
   padding: 4px 10px 10px;
+}
+.db-card-actions .db-menu {
+  top: auto;
+  bottom: calc(100% + 8px);
 }
 .db-open-btn { padding: 6px 10px; font-size: 12.5px; }
 .db-icon-btn {

@@ -159,6 +159,24 @@ export async function deleteProject(project) {
   if (error) throw dbError(error, "Could not delete the project.");
 }
 
+/** Delete one page/diagram without deleting its containing project. */
+export async function deleteDiagram(projectId, diagramId) {
+  const supabase = currentClient();
+  const { count, error: countError } = await supabase
+    .from("diagrams")
+    .select("id", { count: "exact", head: true })
+    .eq("project_id", projectId);
+  if (countError) throw dbError(countError, "Could not check the project's pages.");
+  if ((count || 0) <= 1) throw new Error("A project needs at least one page.");
+
+  const { error } = await supabase
+    .from("diagrams")
+    .delete()
+    .eq("id", diagramId)
+    .eq("project_id", projectId);
+  if (error) throw dbError(error, "Could not delete the page.");
+}
+
 async function removeProjectFiles(userId, projectId) {
   const supabase = getSupabase();
   if (!supabase) return;

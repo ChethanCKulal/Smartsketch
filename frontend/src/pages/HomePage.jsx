@@ -5,6 +5,7 @@ import { useAuthStore } from "../state/authStore";
 import { navigate, scrollToSection, useRoute } from "../routing/router";
 import { ArrowRight, Moon, Sparkles, Sun } from "lucide-react";
 import { CategoryArt, FeatureIcon, HeroPreview } from "./HomeArt";
+import { TEMPLATES } from "../templates/templates";
 import "./landing.css";
 import "./landing-refresh.css";
 
@@ -99,16 +100,10 @@ const STEPS = [
   },
 ];
 
-const TEMPLATES = [
-  { type: "flowchart", title: "Approval flow", body: "Start, decision, approve and reject branches." },
-  { type: "dfd", title: "Order pipeline", body: "Customer, process, data store and outputs." },
-  { type: "er", title: "Library schema", body: "Books, members and loans with cardinalities." },
-  { type: "uml", title: "Domain model", body: "Classes, attributes and an actor for use cases." },
-];
-
 /** Open the editor on a fresh document of `type`, then navigate there. */
-function startDiagram(type) {
-  navigate(`/editor?type=${encodeURIComponent(type)}&new=1`);
+function startDiagram(type, templateId = "") {
+  const template = templateId ? `&template=${encodeURIComponent(templateId)}` : "";
+  navigate(`/editor?type=${encodeURIComponent(type)}&new=1${template}`);
 }
 
 function NavLink({ href, children, onClick }) {
@@ -330,7 +325,7 @@ export default function HomePage() {
                 key={`${template.type}-${template.title}`}
                 type="button"
                 className="lp-template-card"
-                onClick={() => startDiagram(template.type)}
+                onClick={() => startDiagram(template.type, template.id)}
               >
                 <span className="lp-template-type">{DIAGRAM_TYPES.find((t) => t.id === template.type)?.label}</span>
                 <h3>{template.title}</h3>
@@ -364,10 +359,6 @@ export default function HomePage() {
               <li>
                 <strong>3</strong>
                 <span>export formats: PNG, SVG and JSON</span>
-              </li>
-              <li>
-                <strong>Local</strong>
-                <span>your sketch is processed by your own backend</span>
               </li>
             </ul>
           </div>
