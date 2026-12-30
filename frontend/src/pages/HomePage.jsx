@@ -414,7 +414,7 @@ export default function HomePage() {
 
           <div className="lp-footer-col">
             <h3>Contact</h3>
-            <a href="mailto:hello@smartsketch.app">hello@smartsketch.app</a>
+            <a href="mailto:https://smartsketch-kappa.vercel.app/#">Smartsketch.app</a>
             <a href="#about" onClick={jumpTo("about")}>
               Project information
             </a>
