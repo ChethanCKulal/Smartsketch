@@ -164,10 +164,14 @@ class DfdModel:
 
     def resolve(self, raw_label, role="process"):
         label = str(raw_label or "").strip()
-        if _is_system(label) and label.lower() in {"system", "it", "this"} and self.current:
+        generic_label = re.sub(r"^(?:the|a|an)\s+", "", label, flags=re.I).lower()
+
+        if generic_label in {"system", "it", "this"} and self.current:
             return self.current
+
         if role == "external" or _is_external(label):
             return self.node("externalEntity", label)
+
         return self.node("dfdProcess", label)
 
     def flow(self, source, target, label):
@@ -252,11 +256,15 @@ def _handle_store_update(model, clause):
 
 def _transfer_end(model, raw, role):
     text = str(raw or "").strip()
+    generic_label = re.sub(r"^(?:the|a|an)\s+", "", text, flags=re.I).lower()
+
     if _is_external(text):
         return model.resolve(text, "external")
-    if _is_system(text) and text.lower() in {"system", "it", "this"} and model.current:
+
+    if generic_label in {"system", "it", "this"} and model.current:
         return model.current
-    return model.resolve(text, role)
+
+    return model.resolve(text, role)    
 
 
 def _handle_transfer(model, clause):
@@ -266,7 +274,16 @@ def _handle_transfer(model, clause):
     if passive:
         data = _data_label(passive.group("data"))
         source = _transfer_end(model, passive.group("src"), "external")
-        target = _transfer_end(model, passive.group("dst"), "process")
+
+        target_label = passive.group("dst").strip()
+        generic_target = re.sub(
+            r"^(?:the|a|an)\s+", "", target_label, flags=re.I
+        ).lower()
+
+        if generic_target == "system":
+            target = model.node("dfdProcess", "System")
+        else:
+            target = _transfer_end(model, target_label, "process")
     elif receive:
         data = _data_label(receive.group("data"))
         source = _transfer_end(model, receive.group("src"), "process")
@@ -281,7 +298,15 @@ def _handle_transfer(model, clause):
     if not data:
         model.warnings.append(f"Could not identify the information exchanged in \"{clause}\".")
         return True
-    if not source or not target:
+
+    is_initial_response = (
+    match
+    and _is_process_subject(match.group("src"))
+    and _is_external(match.group("dst"))
+    and not source
+    )
+
+    if (not source and not is_initial_response) or not target:
         model.warnings.append(f"Could not identify both ends of \"{clause}\".")
         return True
     # A system response is itself an observable process. Keep the existing
@@ -289,7 +314,7 @@ def _handle_transfer(model, clause):
     # an external entity (for example: Validate -> Send Confirmation -> User).
     if match and _is_process_subject(match.group("src")) and _is_external(match.group("dst")):
         action = model.node("dfdProcess", titleize(f"{_base_verb(match.group('verb'))} {data}"))
-        if source != action:
+        if source and source != action:
             model.flow(source, action, data)
         source = action
         model.current = action
@@ -335,22 +360,23 @@ def _handle_process(model, clause):
 def _flow_warnings(model):
     node_lookup = {node["id"]: node for node in model.nodes.values()}
     degree = {node["id"]: 0 for node in model.nodes.values()}
+
     for edge in model.edges:
         degree[edge["source"]] += 1
         degree[edge["target"]] += 1
+
         if not edge["label"]:
             source = node_lookup.get(edge["source"], {}).get("label", edge["source"])
             target = node_lookup.get(edge["target"], {}).get("label", edge["target"])
-            model.warnings.append(f"The flow from \"{source}\" to \"{target}\" has no meaningful data label.")
+            model.warnings.append(
+                f'The flow from "{source}" to "{target}" has no meaningful data label.'
+            )
+
     for node in model.nodes.values():
         if degree[node["id"]] == 0:
-            model.warnings.append(f"{node['type']} \"{node['label']}\" is isolated and has no data flows.")
-        if node["type"] == "dfdProcess":
-            if not any(edge["target"] == node["id"] for edge in model.edges):
-                model.warnings.append(f"Process \"{node['label']}\" has no incoming data flow.")
-            if not any(edge["source"] == node["id"] for edge in model.edges):
-                model.warnings.append(f"Process \"{node['label']}\" has no outgoing data flow.")
-
+            model.warnings.append(
+                f'{node["type"]} "{node["label"]}" is not connected and has no data flows.'
+            )
 
 def generate_dfd_diagram(text):
     model = DfdModel()

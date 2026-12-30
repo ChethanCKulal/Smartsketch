@@ -302,8 +302,36 @@ export function parseChatCommand(raw, diagramType) {
   if (/^(?:list|show|available) (?:the )?shapes$/.test(lower)) {
     return { ok: true, help: true, message: shapeListText(diagramType) };
   }
-
+    // Set or clear relationship multiplicity.
   let m = lower.match(
+    /^set multiplicity between (.+?) and (.+?) to (1|0\.\.1|0\.\.\*|1\.\.\*|\*|n|m):(1|0\.\.1|0\.\.\*|1\.\.\*|\*|n|m)$/
+  );
+  if (m) {
+    if (!["er", "uml"].includes(family)) {
+      return { ok: false, error: "Multiplicity is available only for ER and UML diagrams." };
+    }
+    return cmd(ACTIONS.SET_MULTIPLICITY, {
+      source: title(m[1]),
+      target: title(m[2]),
+      sourceMultiplicity: m[3].toUpperCase(),
+      targetMultiplicity: m[4].toUpperCase(),
+    });
+  }
+
+  m = lower.match(/^clear multiplicity between (.+?) and (.+)$/);
+  if (m) {
+    if (!["er", "uml"].includes(family)) {
+      return { ok: false, error: "Multiplicity is available only for ER and UML diagrams." };
+    }
+    return cmd(ACTIONS.SET_MULTIPLICITY, {
+      source: title(m[1]),
+      target: title(m[2]),
+      sourceMultiplicity: "",
+      targetMultiplicity: "",
+    });
+  }
+
+  m = lower.match(
     /^(?:add|create|make) (?:an? |the )?(?:new )?relationship (?:between|from) (.+?) (?:and|to) (.+)$/
   );
   if (m) {

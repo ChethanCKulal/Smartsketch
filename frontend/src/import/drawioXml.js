@@ -553,15 +553,29 @@ export function convertMxCells(cells, { diagramType = "flowchart" } = {}) {
       if (label) nodeStyle.color = label;
     }
 
+        const resolvedType = resolveType(mapped.type, family);
+    const rawLabel = stripRichText(cell.value);
+    const labelLines = rawLabel
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+
+    const isUmlClass =
+      family === "uml" &&
+      ["class", "abstractClass", "interface"].includes(resolvedType);
+
+    const label = isUmlClass ? (labelLines[0] || "") : rawLabel;
+    const members = isUmlClass ? labelLines.slice(1) : [];
+
     nodes.push({
       id,
-      type: resolveType(mapped.type, family),
-      label: stripRichText(cell.value),
+      type: resolvedType,
+      label,
       position,
       size: { width, height },
       style: nodeStyle,
-      attributes: [],
-      methods: [],
+      attributes: members.filter((line) => !line.includes("(")),
+      methods: members.filter((line) => line.includes("(")),
       // The XML coordinates are authoritative: do not re-fit the box to its text.
       autoSize: false,
       locked: false,

@@ -323,6 +323,126 @@ export function applyCommand(diagram, command) {
       next.meta.updatedAt = new Date().toISOString();
       return { ok: true, diagram: next, message: "Reconnected edge." };
     }
+        case ACTIONS.SET_MULTIPLICITY: {
+      const sourceNode = byLabel(next, payload.source);
+      const targetNode = byLabel(next, payload.target);
+
+      if (!sourceNode || !targetNode) {
+        return {
+          ok: false,
+          diagram,
+          error: "Could not find both entities/classes.",
+        };
+      }
+
+      if (sourceNode.id === targetNode.id) {
+        return { ok: false, diagram, error: "Choose two different entities/classes." };
+      }
+
+      const allowed = new Set(["", "1", "0..1", "0..*", "1..*", "*", "N", "M"]);
+      const sourceMultiplicity = String(payload.sourceMultiplicity ?? "").toUpperCase();
+      const targetMultiplicity = String(payload.targetMultiplicity ?? "").toUpperCase();
+
+      if (!allowed.has(sourceMultiplicity) || !allowed.has(targetMultiplicity)) {
+        return { ok: false, diagram, error: "Invalid multiplicity value." };
+      }
+
+      if (diagram.diagram_type === "er") {
+        const matches = next.nodes.filter((node) => {
+          if (node.type !== "relationship") return false;
+
+          const connects = (entityId) =>
+            next.edges.some(
+              (edge) =>
+                (edge.source === entityId && edge.target === node.id) ||
+                (edge.source === node.id && edge.target === entityId)
+            );
+
+          return connects(sourceNode.id) && connects(targetNode.id);
+        });
+
+        if (matches.length === 0) {
+          return {
+            ok: false,
+            diagram,
+            error: "No relationship connects those two entities.",
+          };
+        }
+
+        if (matches.length > 1) {
+          return {
+            ok: false,
+            diagram,
+            error: "Multiple relationships connect those entities. Please make the relationship unambiguous.",
+          };
+        }
+
+        const relationship = matches[0];
+
+        const getEdge = (entityId) =>
+          next.edges.filter(
+            (edge) =>
+              (edge.source === entityId && edge.target === relationship.id) ||
+              (edge.source === relationship.id && edge.target === entityId)
+          );
+
+        const sourceEdges = getEdge(sourceNode.id);
+        const targetEdges = getEdge(targetNode.id);
+
+        if (sourceEdges.length !== 1 || targetEdges.length !== 1) {
+          return { ok: false, diagram, error: "Could not uniquely identify the relationship connections." };
+        }
+
+        const setEntityMultiplicity = (edge, entityId, value) => {
+          if (edge.source === entityId) {
+            edge.sourceMultiplicity = value;
+          } else {
+            edge.targetMultiplicity = value;
+          }
+        };
+
+        setEntityMultiplicity(sourceEdges[0], sourceNode.id, sourceMultiplicity);
+        setEntityMultiplicity(targetEdges[0], targetNode.id, targetMultiplicity);
+      } else if (diagram.diagram_type === "uml") {
+        const matches = next.edges.filter(
+          (edge) =>
+            (edge.source === sourceNode.id && edge.target === targetNode.id) ||
+            (edge.source === targetNode.id && edge.target === sourceNode.id)
+        );
+
+        if (matches.length === 0) {
+          return { ok: false, diagram, error: "No association connects those two classes." };
+        }
+
+        if (matches.length > 1) {
+          return { ok: false, diagram, error: "Multiple associations connect those classes." };
+        }
+
+        const edge = matches[0];
+
+        if (edge.source === sourceNode.id) {
+          edge.sourceMultiplicity = sourceMultiplicity;
+          edge.targetMultiplicity = targetMultiplicity;
+        } else {
+          edge.sourceMultiplicity = targetMultiplicity;
+          edge.targetMultiplicity = sourceMultiplicity;
+        }
+      } else {
+        return {
+          ok: false,
+          diagram,
+          error: "Multiplicity is available only for ER and UML diagrams.",
+        };
+      }
+
+      next.meta.updatedAt = new Date().toISOString();
+
+      return {
+        ok: true,
+        diagram: next,
+        message: `Multiplicity updated between ${sourceNode.label} and ${targetNode.label}.`,
+      };
+    }
     case ACTIONS.UPDATE_EDGE: {
       const edge = next.edges.find((e) => e.id === payload.id);
       if (!edge) return { ok: false, diagram, error: "Edge not found." };
